@@ -3,16 +3,22 @@
 
 #include <Arduino.h>
 
-// Initialize ML crash detector
+// Load the TFLite model (falls back to the threshold detector if it can't load)
 void initMLCrashDetector();
 
-// Returns true if ML model predicts an accident
+// Feed the latest IMU sample; returns true when the model confirms a crash
 bool mlCrashDetected();
 
-// Get the probability/confidence of accident (0.0-1.0)
+// Crash probability from the last inference (0.0-1.0)
 float getMLConfidence();
 
-// Reset the detector
+// Duration of the last model inference in microseconds
+unsigned long getMLInferenceMicros();
+
+// True when the TFLite model loaded and is being used
+bool isMLModelActive();
+
+// Clear the sample window and detection state
 void resetMLCrashDetector();
 
 #endif

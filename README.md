@@ -636,28 +636,32 @@ The Smart Helmet System includes a complete machine learning pipeline for improv
 
 ### Deployment to ESP32
 
-1. **Copy Files**:
+The firmware runs the CNN on-device with **TensorFlow Lite Micro**, which ships with the
+ESP32 Arduino core 3.x (no extra library to install).
+
+1. **Make the model TFLite Micro compatible** (only after retraining):
    ```bash
-   cp ml-data/accident_model.h SmartHelmet/
+   cd ml-data
+   pip install tflite==2.18.0 numpy
+   python make_tflm_model.py
    ```
+   Converting with `Optimize.DEFAULT` stores the second Conv1D's weights as int8 while its
+   input stays float ("hybrid" quantization), which TFLite Micro cannot run. The script
+   dequantizes those weights to float32 and writes `accident_model_tflm.tflite` plus
+   `SmartHelmet/accident_model.h` (16-byte-aligned C array, ~16 KB).
 
-2. **Enable ML Detection** in `SmartHelmet/config.h`:
-   ```cpp
-   #define USE_ML_DETECTION true   // Enable ML-based detection
-   #define USE_THRESHOLD_DETECTION false  // Disable threshold-based
-   ```
+2. **Upload to ESP32**: open `SmartHelmet/SmartHelmet.ino` in Arduino IDE (ESP32 core 3.x)
+   and upload. On boot the serial log shows `ML: TFLite model loaded (... arena used ...)`.
 
-3. **Upload to ESP32**:
-   - Open `SmartHelmet/SmartHelmet.ino` in Arduino IDE
-   - Verify ML model is included
-   - Upload to ESP32
-
-4. **ML Detection Logic** (`ml_crash_detector.cpp`):
-   - Collects sensor window (e.g., 20 samples)
-   - Normalizes features using scaler parameters
-   - Runs inference using TensorFlow Lite micro
-   - Returns accident probability
-   - Triggers alert if probability > threshold (e.g., 0.7)
+3. **ML detection logic** (`SmartHelmet/ml_crash_detector.cpp`):
+   - Samples the IMU at 50 Hz into a 100-sample (2 s) ring buffer
+   - Normalizes each feature with the training scaler (`ml-data/scaler_params.json`)
+   - Runs the model every 5 new samples (100 ms) through the TFLite Micro interpreter
+   - Reports a crash when the probability is at least `ML_CRASH_THRESHOLD` (0.8) for
+     `ML_CONSECUTIVE_HITS` (2) runs in a row **and** the window contains a real impact
+     (`ML_IMPACT_GATE`), all set in `config.h`
+   - Falls back to the threshold detector (`crash_detector.cpp`) if the model fails to load
+   - Set `ML_DEBUG 1` in `config.h` to print the probability and inference time per run
 
 ### ML vs Threshold Detection
 

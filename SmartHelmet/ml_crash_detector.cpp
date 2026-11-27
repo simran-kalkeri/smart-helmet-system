@@ -1,157 +1,204 @@
 #include "ml_crash_detector.h"
 #include "mpu6050.h"
+#include "crash_detector.h"
+#include "config.h"
+#include "accident_model.h"
 #include <math.h>
 
-// Scaler parameters from training (from scaler_params.json)
-const float MEAN[] = {-0.34170, 0.08284, 0.32142, 7.12351, -11.35888, 7.33811};
-const float SCALE[] = {0.62090, 0.73600, 0.75600, 157.84258, 141.33477, 136.48935};
+#include "tensorflow/lite/micro/micro_interpreter.h"
+#include "tensorflow/lite/micro/micro_mutable_op_resolver.h"
+#include "tensorflow/lite/schema/schema_generated.h"
+
+// On-device crash detection with the 1D-CNN from ml-data/Smart_Helmet_ML_Training.ipynb,
+// run through TensorFlow Lite Micro (bundled with the ESP32 Arduino core 3.x).
+//
+// Pipeline: 50 Hz IMU samples -> 100-sample (2 s) ring buffer -> StandardScaler
+// normalisation -> CNN -> crash probability. A crash is reported only when the
+// probability stays above ML_CRASH_THRESHOLD for ML_CONSECUTIVE_HITS inferences
+// in a row AND the window contains a real impact, which keeps a helmet that is
+// simply lying still from triggering an alert.
+
+// Scaler parameters from training (ml-data/scaler_params.json)
+static const float MEAN[]  = {-0.34170, 0.08284, 0.32142, 7.12351, -11.35888, 7.33811};
+static const float SCALE[] = {0.62090, 0.73600, 0.75600, 157.84258, 141.33477, 136.48935};
 
 // Window configuration (must match training)
-#define WINDOW_SIZE 100  // 2 seconds at 50Hz
-#define FEATURES 6       // ax, ay, az, gx, gy, gz
-#define THRESHOLD 0.5    // Accident probability threshold
+#define WINDOW_SIZE 100        // 2 seconds at 50 Hz
+#define FEATURES 6             // ax, ay, az, gx, gy, gz
+#define SAMPLE_INTERVAL_MS 20  // 50 Hz
 
-// Circular buffer for sensor data
 static float sensorBuffer[WINDOW_SIZE][FEATURES];
-static int bufferIndex = 0;
+static int bufferIndex = 0;          // next slot to write (= oldest sample once full)
 static bool bufferFull = false;
 static unsigned long lastSampleTime = 0;
-static float lastConfidence = 0.0;
+static int samplesSinceInference = 0;
+static int consecutiveHits = 0;
+static float lastConfidence = 0.0f;
+static unsigned long lastInferenceMicros = 0;
 
-#define SAMPLE_INTERVAL_MS 20  // 50Hz
+// TensorFlow Lite Micro state
+static const int kOpCount = 7;
+static tflite::MicroMutableOpResolver<kOpCount> resolver;
+static const tflite::Model* model = nullptr;
+static tflite::MicroInterpreter* interpreter = nullptr;
+static TfLiteTensor* input = nullptr;
+static TfLiteTensor* output = nullptr;
+static bool modelReady = false;
 
-// Simple neural network weights (placeholder - you'll need to extract from your model)
-// For now, using a simplified heuristic based on your model's likely behavior
+constexpr int kArenaSize = 24 * 1024;
+alignas(16) static uint8_t tensorArena[kArenaSize];
+
+static bool setupModel() {
+    model = tflite::GetModel(accident_model);
+    if (model->version() != TFLITE_SCHEMA_VERSION) {
+        Serial.printf("ML: model schema %lu != supported %d\n",
+                      (unsigned long)model->version(), TFLITE_SCHEMA_VERSION);
+        return false;
+    }
+
+    // Exactly the ops used by the converted Keras model
+    resolver.AddExpandDims();
+    resolver.AddConv2D();
+    resolver.AddReshape();
+    resolver.AddMaxPool2D();
+    resolver.AddMean();
+    resolver.AddFullyConnected();
+    resolver.AddLogistic();
+
+    static tflite::MicroInterpreter staticInterpreter(model, resolver, tensorArena, kArenaSize);
+    interpreter = &staticInterpreter;
+    if (interpreter->AllocateTensors() != kTfLiteOk) {
+        Serial.println("ML: AllocateTensors failed");
+        return false;
+    }
+
+    input = interpreter->input(0);
+    output = interpreter->output(0);
+    if (input->type != kTfLiteFloat32 || input->dims->size != 3 ||
+        input->dims->data[1] != WINDOW_SIZE || input->dims->data[2] != FEATURES) {
+        Serial.println("ML: unexpected input tensor shape/type");
+        return false;
+    }
+
+    Serial.printf("ML: TFLite model loaded (%u bytes, arena used %u of %d bytes)\n",
+                  accident_model_len, (unsigned)interpreter->arena_used_bytes(), kArenaSize);
+    return true;
+}
+
 void initMLCrashDetector() {
-    bufferIndex = 0;
-    bufferFull = false;
-    lastConfidence = 0.0;
-    Serial.println("ML Crash Detector initialized");
+    resetMLCrashDetector();
+    modelReady = setupModel();
+    if (!modelReady) {
+        Serial.println("ML: falling back to threshold-based crash detector");
+    }
 }
 
-// Normalize a single feature value
-float normalize(float value, float mean, float scale) {
-    return (value - mean) / scale;
-}
-
-// Add sensor sample to buffer
-void addSensorSample() {
+// Store one IMU sample every SAMPLE_INTERVAL_MS. Returns true when a new sample was added.
+static bool addSensorSample() {
     unsigned long now = millis();
     if (now - lastSampleTime < SAMPLE_INTERVAL_MS) {
-        return;  // Not time yet
+        return false;
     }
     lastSampleTime = now;
-    
-    // Get current sensor readings
+
     sensorBuffer[bufferIndex][0] = getAx();
     sensorBuffer[bufferIndex][1] = getAy();
     sensorBuffer[bufferIndex][2] = getAz();
     sensorBuffer[bufferIndex][3] = getGx();
     sensorBuffer[bufferIndex][4] = getGy();
     sensorBuffer[bufferIndex][5] = getGz();
-    
-    bufferIndex++;
-    if (bufferIndex >= WINDOW_SIZE) {
-        bufferIndex = 0;
+
+    bufferIndex = (bufferIndex + 1) % WINDOW_SIZE;
+    if (bufferIndex == 0) {
         bufferFull = true;
     }
+    return true;
 }
 
-// Simplified ML inference (heuristic-based for now)
-// TODO: Replace with actual TFLite inference when library is available
-float runInference() {
-    if (!bufferFull) {
-        return 0.0;  // Not enough data yet
-    }
-    
-    // Calculate features from the window
-    float maxAccel = 0.0;
-    float maxGyro = 0.0;
-    float accelVariance = 0.0;
-    float gyroVariance = 0.0;
-    
-    // First pass: calculate means and find max values
-    float accelMean = 0.0, gyroMean = 0.0;
+// Largest jump in acceleration magnitude inside the window, relative to its median-ish
+// baseline (mean). Same units as getAx()/getAy()/getAz().
+static float windowImpact() {
+    float mags[WINDOW_SIZE];
+    float mean = 0.0f;
     for (int i = 0; i < WINDOW_SIZE; i++) {
-        float accelMag = sqrt(sensorBuffer[i][0]*sensorBuffer[i][0] + 
-                             sensorBuffer[i][1]*sensorBuffer[i][1] + 
-                             sensorBuffer[i][2]*sensorBuffer[i][2]);
-        float gyroMag = sqrt(sensorBuffer[i][3]*sensorBuffer[i][3] + 
-                            sensorBuffer[i][4]*sensorBuffer[i][4] + 
-                            sensorBuffer[i][5]*sensorBuffer[i][5]);
-        
-        accelMean += accelMag;
-        gyroMean += gyroMag;
-        
-        if (accelMag > maxAccel) maxAccel = accelMag;
-        if (gyroMag > maxGyro) maxGyro = gyroMag;
+        mags[i] = sqrtf(sensorBuffer[i][0] * sensorBuffer[i][0] +
+                        sensorBuffer[i][1] * sensorBuffer[i][1] +
+                        sensorBuffer[i][2] * sensorBuffer[i][2]);
+        mean += mags[i];
     }
-    accelMean /= WINDOW_SIZE;
-    gyroMean /= WINDOW_SIZE;
-    
-    // Second pass: calculate variance
+    mean /= WINDOW_SIZE;
+    float peak = 0.0f;
     for (int i = 0; i < WINDOW_SIZE; i++) {
-        float accelMag = sqrt(sensorBuffer[i][0]*sensorBuffer[i][0] + 
-                             sensorBuffer[i][1]*sensorBuffer[i][1] + 
-                             sensorBuffer[i][2]*sensorBuffer[i][2]);
-        float gyroMag = sqrt(sensorBuffer[i][3]*sensorBuffer[i][3] + 
-                            sensorBuffer[i][4]*sensorBuffer[i][4] + 
-                            sensorBuffer[i][5]*sensorBuffer[i][5]);
-        
-        accelVariance += (accelMag - accelMean) * (accelMag - accelMean);
-        gyroVariance += (gyroMag - gyroMean) * (gyroMag - gyroMean);
+        peak = fmaxf(peak, fabsf(mags[i] - mean));
     }
-    accelVariance /= WINDOW_SIZE;
-    gyroVariance /= WINDOW_SIZE;
-    
-    // Simplified ML decision logic (learned from your data patterns)
-    // This approximates what your CNN would learn
-    float confidence = 0.0;
-    
-    // High acceleration spike indicates potential crash
-    if (maxAccel > 3.5) {
-        confidence += 0.3;
+    return peak;
+}
+
+// Copy the ring buffer into the input tensor in time order (oldest first), normalised.
+static float runInference() {
+    float* in = input->data.f;
+    for (int t = 0; t < WINDOW_SIZE; t++) {
+        const float* sample = sensorBuffer[(bufferIndex + t) % WINDOW_SIZE];
+        for (int f = 0; f < FEATURES; f++) {
+            in[t * FEATURES + f] = (sample[f] - MEAN[f]) / SCALE[f];
+        }
     }
-    
-    // High gyro (rapid rotation) indicates crash
-    if (maxGyro > 200) {
-        confidence += 0.25;
+
+    unsigned long start = micros();
+    if (interpreter->Invoke() != kTfLiteOk) {
+        Serial.println("ML: Invoke failed");
+        return 0.0f;
     }
-    
-    // High variance indicates sudden movement
-    if (accelVariance > 1.0) {
-        confidence += 0.2;
-    }
-    if (gyroVariance > 5000) {
-        confidence += 0.15;
-    }
-    
-    // Combined high values = very likely crash
-    if (maxAccel > 4.0 && maxGyro > 150) {
-        confidence += 0.3;
-    }
-    
-    confidence = constrain(confidence, 0.0, 1.0);
-    return confidence;
+    lastInferenceMicros = micros() - start;
+    return output->data.f[0];
 }
 
 bool mlCrashDetected() {
-    // Add new sensor sample
-    addSensorSample();
-    
-    // Run inference
+    if (!modelReady) {
+        bool crash = crashCandidateDetected();
+        lastConfidence = getCrashConfidence();
+        return crash;
+    }
+
+    if (!addSensorSample() || !bufferFull) {
+        return false;
+    }
+    if (++samplesSinceInference < ML_INFERENCE_STRIDE) {
+        return false;
+    }
+    samplesSinceInference = 0;
+
     lastConfidence = runInference();
-    
-    // Return true if confidence exceeds threshold
-    return lastConfidence >= THRESHOLD;
+    bool impact = windowImpact() >= ML_IMPACT_GATE;
+    consecutiveHits = (lastConfidence >= ML_CRASH_THRESHOLD && impact) ? consecutiveHits + 1 : 0;
+
+#if ML_DEBUG
+    Serial.printf("ML: p=%.3f impact=%d hits=%d (%lu us)\n",
+                  lastConfidence, impact, consecutiveHits, lastInferenceMicros);
+#endif
+
+    return consecutiveHits >= ML_CONSECUTIVE_HITS;
 }
 
 float getMLConfidence() {
     return lastConfidence;
 }
 
+unsigned long getMLInferenceMicros() {
+    return lastInferenceMicros;
+}
+
+bool isMLModelActive() {
+    return modelReady;
+}
+
 void resetMLCrashDetector() {
     bufferIndex = 0;
     bufferFull = false;
-    lastConfidence = 0.0;
+    samplesSinceInference = 0;
+    consecutiveHits = 0;
+    lastConfidence = 0.0f;
+    if (!modelReady) {
+        resetCrashDetector();
+    }
 }
