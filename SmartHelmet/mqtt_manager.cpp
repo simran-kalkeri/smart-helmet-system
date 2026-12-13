@@ -6,8 +6,8 @@
 #include <Arduino.h>  
 
 // 🔹 CHANGE THESE
-const char* ssid = "Oppo 17";
-const char* password = "1234567802";
+const char* ssid = "YOUR_WIFI_SSID";
+const char* password = "YOUR_WIFI_PASSWORD";
 const char* mqtt_server = "broker.hivemq.com";
 
 WiFiClient espClient;
