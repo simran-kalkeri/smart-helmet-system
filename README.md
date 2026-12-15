@@ -98,12 +98,13 @@ Measured on the six recordings in [`ml-data/collected_data/`](ml-data/collected_
 | Alert latency, helmet MQTT message to dashboard | **median 223 ms**, p90 288 ms (30 runs over the public HiveMQ broker) |
 | Crash confirmed to event logged | median 211 ms, p90 272 ms |
 | Model size | 16 KB (float32), 24 KB tensor arena |
-| Inference time on the ESP32 | about 5–10 ms, **estimated** from 101k multiply-adds per run at 240 MHz; not measured yet (set `ML_DEBUG 1` and read the serial monitor) |
+| Inference time on the ESP32 | **79 ms** per run (`ML_DEBUG 1` serial output, TFLite Micro reference float kernels, about 101k multiply-adds) |
 
 How it was measured:
 
 - **Held-out recordings:** each fold trains the notebook's model on 2 `normal` + 2 `accident` recordings and tests on the other pair, with the scaler fit on the training recordings only (9 folds × 3 seeds). The notebook's own random split gives 91.4% on the same data; that is optimistic, because overlapping windows from one recording end up in both train and test.
 - **Alarm replay:** each held-out recording is streamed through the firmware's rule: inference every 5 samples, probability ≥ 0.80 on 2 inferences in a row, at least a 1.5 g jump in the window, then the 10 s cancel window, 0.5 s guard and 2 s buffer refill before the next alarm. The threshold fallback is replayed the same way. With the ML rule, false alarms drop about 4× while every accident recording is still caught.
+- **Inference time:** measured on the helmet's ESP32 by a team member with `ML_DEBUG 1`, which prints the `Invoke()` time on every run; the serial log is not in the repository.
 - **Latency:** [`tools/measure_latency.js`](tools/measure_latency.js) starts the server, publishes helmet events to the broker the way the firmware does, and times their arrival on a Socket.IO client (the dashboard's path). It does not include the ESP32's own WiFi hop or sending the email.
 
 Limits: the `accident` recordings are about a minute each of hitting and shaking the helmet by hand (the sensor clips at ±4 g for 25–39% of samples), not real crashes, and the `normal` recordings are handling, not riding; all six come from one person on one evening. Read these as a lab benchmark, not real-world crash accuracy.
@@ -387,7 +388,7 @@ The project is built for local, same-network use and has no deployment configura
 
 ## Roadmap / Future Improvements
 
-- Measure inference time on the ESP32 (`ML_DEBUG 1`) and replace the estimate in [Results](#results).
+- Cut inference time: 79 ms blocks the loop, so after each inference the next 50 Hz samples are taken late and a 100-sample window covers about 3 s instead of 2 s. Enabling ESP-NN optimized kernels or running inference on the ESP32's second core would keep sampling on time.
 - Record real riding and single-drop sessions (the current `accident` data is continuous shaking), train on `edge_case` recordings, and re-run `ml-data/evaluate.py`.
 - A phone-only mode where the app runs the cancel window itself when no helmet is online.
 - Real authentication for the dashboard login page, which is currently a front-end placeholder.
