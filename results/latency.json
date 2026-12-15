@@ -1,0 +1,19 @@
+{
+ "date": "2026-12-15",
+ "broker": "mqtt://broker.hivemq.com:1883",
+ "runs": 30,
+ "pending_to_dashboard_ms": {
+  "n": 30,
+  "median": 223.3,
+  "p90": 287.6,
+  "min": 181.4,
+  "max": 403.2
+ },
+ "confirmed_to_logged_ms": {
+  "n": 30,
+  "median": 210.8,
+  "p90": 272,
+  "min": 187.1,
+  "max": 643.5
+ }
+}

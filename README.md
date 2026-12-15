@@ -16,6 +16,7 @@ An end-to-end accident detection system for two-wheeler riders. An ESP32 helmet 
 ## Table of Contents
 
 - [Features](#features)
+- [Results](#results)
 - [Demo / Screenshots](#demo--screenshots)
 - [Tech Stack](#tech-stack)
 - [Project Structure](#project-structure)
@@ -82,7 +83,30 @@ Expo mobile app ──────┘ (pending + GPS)   sensor stream ─┘   �
 
 ### Model notes
 - The deployed model is about 16 KB and runs in a 24 KB tensor arena on the ESP32.
-- The training notebook prints test accuracy when it runs, but no saved run or metrics file is committed, so no accuracy figure is claimed here. Its split is random over 50%-overlapping windows, so windows from the same recording land in both train and test; a fair evaluation needs a split by recording. Set `ML_DEBUG 1` in `config.h` to print the probability and inference time on every run.
+- Accuracy, false alarms and latency are in [Results](#results). Set `ML_DEBUG 1` in `config.h` to print the probability and inference time on every run.
+
+## Results
+
+Measured on the six recordings in [`ml-data/collected_data/`](ml-data/collected_data) (3 `normal`, 3 `accident`, about 5 minutes at 50 Hz, recorded on 10 Jan 2026) and on the running server. Raw numbers: [`results/evaluation.json`](results/evaluation.json) and [`results/latency.json`](results/latency.json).
+
+| Metric | Result |
+|---|---|
+| Window accuracy with whole recordings held out (balanced) | **86.5%** (79.5–93.3% across 9 folds × 3 seeds) |
+| Accident recordings that raised an alarm (firmware logic, held-out recordings) | **27 / 27**, median **4.5 s** to the first alarm |
+| False alarms during normal handling, ML detector | **1.0 per minute** (19 in 19.4 replay-minutes) |
+| False alarms during normal handling, threshold fallback | 4.2 per minute (9 in 2.15 minutes) |
+| Alert latency, helmet MQTT message to dashboard | **median 223 ms**, p90 288 ms (30 runs over the public HiveMQ broker) |
+| Crash confirmed to event logged | median 211 ms, p90 272 ms |
+| Model size | 16 KB (float32), 24 KB tensor arena |
+| Inference time on the ESP32 | about 5–10 ms, **estimated** from 101k multiply-adds per run at 240 MHz; not measured yet (set `ML_DEBUG 1` and read the serial monitor) |
+
+How it was measured:
+
+- **Held-out recordings:** each fold trains the notebook's model on 2 `normal` + 2 `accident` recordings and tests on the other pair, with the scaler fit on the training recordings only (9 folds × 3 seeds). The notebook's own random split gives 91.4% on the same data; that is optimistic, because overlapping windows from one recording end up in both train and test.
+- **Alarm replay:** each held-out recording is streamed through the firmware's rule: inference every 5 samples, probability ≥ 0.80 on 2 inferences in a row, at least a 1.5 g jump in the window, then the 10 s cancel window, 0.5 s guard and 2 s buffer refill before the next alarm. The threshold fallback is replayed the same way. With the ML rule, false alarms drop about 4× while every accident recording is still caught.
+- **Latency:** [`tools/measure_latency.js`](tools/measure_latency.js) starts the server, publishes helmet events to the broker the way the firmware does, and times their arrival on a Socket.IO client (the dashboard's path). It does not include the ESP32's own WiFi hop or sending the email.
+
+Limits: the `accident` recordings are about a minute each of hitting and shaking the helmet by hand (the sensor clips at ±4 g for 25–39% of samples), not real crashes, and the `normal` recordings are handling, not riding; all six come from one person on one evening. Read these as a lab benchmark, not real-world crash accuracy.
 
 ## Demo / Screenshots
 
@@ -120,11 +144,15 @@ smart-helmet-system/
 │   ├── led.*, button.*          # Status LED and cancel button
 │   └── data_logger.*            # Labelled sample logging for training
 ├── ml-data/                     # Data collection and training
+│   ├── collected_data/          # The six labelled recordings
 │   ├── data_collector.py        # Serial data collector
+│   ├── evaluate.py              # Held-out evaluation and alarm replay
 │   ├── Smart_Helmet_ML_Training.ipynb
 │   ├── make_tflm_model.py       # Makes the model TFLite Micro compatible
 │   ├── accident_model*.tflite   # Exported models
 │   └── scaler_params.json       # Feature scaling used on-device
+├── results/                     # evaluation.json, latency.json
+├── tools/measure_latency.js     # Alert latency through broker, server and Socket.IO
 ├── helmet-server/               # Node.js server
 │   ├── server.js                # Express REST + Socket.IO events
 │   ├── services/                # mqtt, alert, email, db, qr, discovery
@@ -243,6 +271,14 @@ pip install tflite==2.18.0 numpy
 python make_tflm_model.py       # writes accident_model_tflm.tflite and SmartHelmet/accident_model.h
 ```
 
+### Reproduce the results
+
+```bash
+cd ml-data && pip install -r requirements.txt
+python evaluate.py              # held-out folds, alarm replay, threshold baseline -> results/evaluation.json
+cd .. && node tools/measure_latency.js 30   # needs npm ci in helmet-server and smart-helmet-dashboard -> results/latency.json
+```
+
 ## API Documentation
 
 ### Helmet server REST (`http://<host>:3001`)
@@ -351,7 +387,8 @@ The project is built for local, same-network use and has no deployment configura
 
 ## Roadmap / Future Improvements
 
-- Evaluate the model with a split by recording and commit the metrics (confusion matrix, false-alarm rate); train on the `edge_case` recordings.
+- Measure inference time on the ESP32 (`ML_DEBUG 1`) and replace the estimate in [Results](#results).
+- Record real riding and single-drop sessions (the current `accident` data is continuous shaking), train on `edge_case` recordings, and re-run `ml-data/evaluate.py`.
 - A phone-only mode where the app runs the cancel window itself when no helmet is online.
 - Real authentication for the dashboard login page, which is currently a front-end placeholder.
 - A private, authenticated MQTT broker: anyone can publish to the public HiveMQ topic.
