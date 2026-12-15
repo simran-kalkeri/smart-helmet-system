@@ -23,9 +23,8 @@ static const float MEAN[]  = {-0.34170, 0.08284, 0.32142, 7.12351, -11.35888, 7.
 static const float SCALE[] = {0.62090, 0.73600, 0.75600, 157.84258, 141.33477, 136.48935};
 
 // Window configuration (must match training)
-#define WINDOW_SIZE 100        // 2 seconds at 50 Hz
+#define WINDOW_SIZE 100        // 2 seconds at 50 Hz (IMU_SAMPLE_INTERVAL_MS)
 #define FEATURES 6             // ax, ay, az, gx, gy, gz
-#define SAMPLE_INTERVAL_MS 20  // 50 Hz
 
 static float sensorBuffer[WINDOW_SIZE][FEATURES];
 static int bufferIndex = 0;          // next slot to write (= oldest sample once full)
@@ -93,17 +92,18 @@ void initMLCrashDetector() {
     }
 }
 
-// Store one IMU sample every SAMPLE_INTERVAL_MS. Returns true when a new sample was added.
+// Store one IMU sample every IMU_SAMPLE_INTERVAL_MS. Returns true when a new sample was added.
 static bool addSensorSample() {
     unsigned long now = millis();
-    if (now - lastSampleTime < SAMPLE_INTERVAL_MS) {
+    if (now - lastSampleTime < IMU_SAMPLE_INTERVAL_MS) {
         return false;
     }
     lastSampleTime = now;
 
-    sensorBuffer[bufferIndex][0] = getAx();
-    sensorBuffer[bufferIndex][1] = getAy();
-    sensorBuffer[bufferIndex][2] = getAz();
+    // Acceleration goes in in the model's training units (see MODEL_ACCEL_UNITS in config.h)
+    sensorBuffer[bufferIndex][0] = getAx() * MODEL_ACCEL_UNITS;
+    sensorBuffer[bufferIndex][1] = getAy() * MODEL_ACCEL_UNITS;
+    sensorBuffer[bufferIndex][2] = getAz() * MODEL_ACCEL_UNITS;
     sensorBuffer[bufferIndex][3] = getGx();
     sensorBuffer[bufferIndex][4] = getGy();
     sensorBuffer[bufferIndex][5] = getGz();
@@ -115,15 +115,19 @@ static bool addSensorSample() {
     return true;
 }
 
-// Largest jump in acceleration magnitude inside the window, relative to its median-ish
-// baseline (mean). Same units as getAx()/getAy()/getAz().
-static float windowImpact() {
+// Acceleration magnitude of buffer slot i, in g
+static float magnitudeG(int i) {
+    return sqrtf(sensorBuffer[i][0] * sensorBuffer[i][0] +
+                 sensorBuffer[i][1] * sensorBuffer[i][1] +
+                 sensorBuffer[i][2] * sensorBuffer[i][2]) / MODEL_ACCEL_UNITS;
+}
+
+// Largest jump in acceleration magnitude inside the window relative to its mean, in g.
+static float windowImpactG() {
     float mags[WINDOW_SIZE];
     float mean = 0.0f;
     for (int i = 0; i < WINDOW_SIZE; i++) {
-        mags[i] = sqrtf(sensorBuffer[i][0] * sensorBuffer[i][0] +
-                        sensorBuffer[i][1] * sensorBuffer[i][1] +
-                        sensorBuffer[i][2] * sensorBuffer[i][2]);
+        mags[i] = magnitudeG(i);
         mean += mags[i];
     }
     mean /= WINDOW_SIZE;
@@ -169,7 +173,7 @@ bool mlCrashDetected() {
     samplesSinceInference = 0;
 
     lastConfidence = runInference();
-    bool impact = windowImpact() >= ML_IMPACT_GATE;
+    bool impact = windowImpactG() >= ML_IMPACT_GATE_G;
     consecutiveHits = (lastConfidence >= ML_CRASH_THRESHOLD && impact) ? consecutiveHits + 1 : 0;
 
 #if ML_DEBUG
@@ -178,6 +182,18 @@ bool mlCrashDetected() {
 #endif
 
     return consecutiveHits >= ML_CONSECUTIVE_HITS;
+}
+
+float getMLWindowPeakG() {
+    if (!modelReady) {
+        return sqrtf(getAx() * getAx() + getAy() * getAy() + getAz() * getAz());
+    }
+    int filled = bufferFull ? WINDOW_SIZE : bufferIndex;
+    float peak = 0.0f;
+    for (int i = 0; i < filled; i++) {
+        peak = fmaxf(peak, magnitudeG(i));
+    }
+    return peak;
 }
 
 float getMLConfidence() {

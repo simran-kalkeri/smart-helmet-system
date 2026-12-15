@@ -1,6 +1,7 @@
 #include "data_logger.h"
 #include "mpu6050.h"
 #include "imu_filters.h"
+#include "config.h"
 
 // Data collection state
 static bool collecting = false;
@@ -9,7 +10,6 @@ static unsigned long sessionStartTime = 0;
 static int sampleCount = 0;
 static unsigned long lastSampleTime = 0;
 
-#define SAMPLE_INTERVAL_MS 20  // 50Hz sampling rate
 
 void initDataLogger() {
   collecting = false;
@@ -53,15 +53,17 @@ void logSensorSample() {
   
   // Enforce sampling rate
   unsigned long now = millis();
-  if (now - lastSampleTime < SAMPLE_INTERVAL_MS) {
+  if (now - lastSampleTime < IMU_SAMPLE_INTERVAL_MS) {
     return;
   }
   lastSampleTime = now;
   
   // Get sensor data
-  float ax = getAx();
-  float ay = getAy();
-  float az = getAz();
+  // Acceleration in the model's training units (half g, see MODEL_ACCEL_UNITS in
+  // config.h) so new recordings match the existing data and scaler_params.json
+  float ax = getAx() * MODEL_ACCEL_UNITS;
+  float ay = getAy() * MODEL_ACCEL_UNITS;
+  float az = getAz() * MODEL_ACCEL_UNITS;
   float gx = getGx();
   float gy = getGy();
   float gz = getGz();

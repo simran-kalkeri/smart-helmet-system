@@ -1,17 +1,48 @@
 #include <Arduino.h>
+#include <math.h>
 #include "state_machine.h"
-//#include "crash_detector.h"  // Old threshold-based detector
-#include "ml_crash_detector.h"  // New ML-based detector
+#include "ml_crash_detector.h"
 #include "mqtt_manager.h"
+#include "mpu6050.h"
+#include "imu_filters.h"
 #include "led.h"
 #include "button.h"
 #include "config.h"
 
-enum State { STATE_IDLE, STATE_MONITOR, STATE_PENDING };
+// MONITOR --crash--> PENDING --button within CANCEL_WINDOW_MS--> MONITOR (cancelled)
+//                            --no button-------------------------> MONITOR (confirmed)
+enum State { STATE_MONITOR, STATE_PENDING };
 static State state = STATE_MONITOR;
 static unsigned long crashTime = 0;
 static unsigned long lastStateChange = 0;
-static bool cancelRequested = false;
+static CrashReport report;
+
+static CrashReport captureReport(float confidence) {
+  CrashReport r;
+  r.peakG = getMLWindowPeakG();
+  r.tiltDeg = fmaxf(fabsf(getPitch()), fabsf(getRoll()));
+  r.ax = getAx();
+  r.ay = getAy();
+  r.az = getAz();
+  r.confidence = confidence;
+  return r;
+}
+
+static void enterPending() {
+  state = STATE_PENDING;
+  crashTime = millis();
+  lastStateChange = crashTime;
+  ledOn();
+  // Reset so the detector does not keep accumulating during the cancel window
+  resetMLCrashDetector();
+}
+
+static void backToMonitor() {
+  ledOff();
+  resetMLCrashDetector();
+  state = STATE_MONITOR;
+  lastStateChange = millis();
+}
 
 void initStateMachine() {
   state = STATE_MONITOR;
@@ -19,58 +50,34 @@ void initStateMachine() {
 
 void updateStateMachine() {
   if (state == STATE_MONITOR) {
-    if (millis() - lastStateChange > 500) {
-      if (mlCrashDetected()) {  // Using ML model now!
-        float confidence = getMLConfidence();
-        Serial.print("STATE → CRASH_PENDING (ML confidence: ");
-        Serial.print(confidence * 100);
-        Serial.println("%)");
-        state = STATE_PENDING;
-        crashTime = millis();
-        lastStateChange = millis();   
-        ledOn();
-        publishAccidentPending();
-        // IMPORTANT: Reset ML detector immediately to prevent accumulation during pending state
-        resetMLCrashDetector();
-      }
+    if (millis() - lastStateChange > 500 && mlCrashDetected()) {
+      report = captureReport(getMLConfidence());
+      Serial.printf("STATE -> CRASH_PENDING (confidence %.0f%%, peak %.2f g)\n",
+                    report.confidence * 100, report.peakG);
+      enterPending();
+      publishAccidentPending(report);
     }
+    return;
   }
 
-  if (state == STATE_PENDING) {
-    if (digitalRead(BUTTON_PIN) == LOW) {
-      cancelRequested = true;
-    }
+  // STATE_PENDING: debounced press (a button already held at the crash does not count)
+  if (buttonPressed()) {
+    Serial.println("STATE -> CANCELLED (false alarm)");
+    publishCrashCancelled(report);
+    backToMonitor();
+    return;
+  }
 
-    if (cancelRequested) {
-      Serial.println("STATE → CANCELLED (False Alarm)");
-      ledOff();
-      publishCrashCancelled(); 
-      // Ensure ML detector is fully reset
-      resetMLCrashDetector();   
-      cancelRequested = false;
-      state = STATE_MONITOR;
-      lastStateChange = millis();  
-      return;
-    }
-
-    if (millis() - crashTime > CANCEL_WINDOW_MS) {
-      Serial.println("STATE → CONFIRMED CRASH");
-      ledOff();
-      publishCrashConfirmed();
-      // Ensure ML detector is fully reset
-      resetMLCrashDetector();   
-      state = STATE_MONITOR;
-      lastStateChange = millis();  
-    }
+  if (millis() - crashTime > CANCEL_WINDOW_MS) {
+    Serial.println("STATE -> CONFIRMED CRASH");
+    publishCrashConfirmed(report);
+    backToMonitor();
   }
 }
 
-extern void onExternalAccidentPending() {
-  if (state == STATE_MONITOR) {
-    Serial.println("STATE → CRASH_PENDING (external)");
-    state = STATE_PENDING;
-    crashTime = millis();
-    lastStateChange = millis();  
-    ledOn();
-  }
+void onExternalAccidentPending() {
+  if (state != STATE_MONITOR) return;
+  Serial.println("STATE -> CRASH_PENDING (external)");
+  report = captureReport(0.0f);
+  enterPending();
 }

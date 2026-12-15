@@ -1,14 +1,12 @@
 #include "config.h"
 #include "mpu6050.h"
 #include "imu_filters.h"
-//#include "crash_detector.h"  // Old threshold-based detector
-#include "ml_crash_detector.h"  // New ML-based detector
+#include "ml_crash_detector.h"  // falls back to crash_detector.cpp if the model fails to load
 #include "state_machine.h"
 #include "mqtt_manager.h"
 #include "led.h"
 #include "button.h"
 #include "data_logger.h"
-#define DEBUG 1
 
 void setup() {
   Serial.begin(115200);
@@ -18,10 +16,11 @@ void setup() {
   initLED();
   initButton();
   initDataLogger();
-  initMLCrashDetector();  // Initialize ML detector
+  initMLCrashDetector();
 
   initStateMachine();
-  Serial.println("System ready - ML-based accident detection active");
+  Serial.println(isMLModelActive() ? "System ready - ML crash detection active"
+                                   : "System ready - threshold crash detection active");
   Serial.println("Send START:label or STOP for data collection");
 }
 

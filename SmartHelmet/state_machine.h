@@ -3,6 +3,8 @@
 
 void initStateMachine();
 void updateStateMachine();
-extern void onExternalAccidentPending();
+
+// Called when the phone or server publishes ACCIDENT_PENDING for this helmet
+void onExternalAccidentPending();
 
 #endif

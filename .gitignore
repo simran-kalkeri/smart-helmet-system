@@ -6,6 +6,10 @@ node_modules/
 .env
 .env.*
 .env.local
+!.env.example
+
+# Firmware WiFi credentials (copy SmartHelmet/secrets.example.h)
+SmartHelmet/secrets.h
 
 # Logs
 logs/
