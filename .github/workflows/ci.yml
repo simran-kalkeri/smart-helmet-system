@@ -1,0 +1,75 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  server:
+    name: Server tests (incl. cross-component checks)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: helmet-server
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: helmet-server/package-lock.json
+      - run: npm ci
+      - run: npm test
+
+  dashboard:
+    name: Dashboard lint, typecheck and build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: smart-helmet-dashboard
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: smart-helmet-dashboard/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npx tsc --noEmit
+      - run: npm run build
+
+  app:
+    name: Mobile app typecheck
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: helmet-sensor-app
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: helmet-sensor-app/package-lock.json
+      - run: npm ci
+      - run: npx tsc --noEmit
+
+  firmware:
+    name: Firmware compiles for ESP32
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: arduino/setup-arduino-cli@v2
+      - name: Install the ESP32 core (bundles TFLite Micro) and PubSubClient
+        run: |
+          URL=https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          arduino-cli core update-index --additional-urls "$URL"
+          arduino-cli core install esp32:esp32 --additional-urls "$URL"
+          arduino-cli lib install PubSubClient
+      - name: Compile
+        run: |
+          cp SmartHelmet/secrets.example.h SmartHelmet/secrets.h
+          arduino-cli compile --fqbn esp32:esp32:esp32 --warnings default SmartHelmet
