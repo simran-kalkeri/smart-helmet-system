@@ -7,7 +7,12 @@
 
 #include "tensorflow/lite/micro/micro_interpreter.h"
 #include "tensorflow/lite/micro/micro_mutable_op_resolver.h"
+// The flatbuffer schema moved in newer TFLite Micro releases; use whichever this core ships.
+#if __has_include("tensorflow/lite/schema/schema_generated.h")
 #include "tensorflow/lite/schema/schema_generated.h"
+#elif __has_include("tensorflow/compiler/mlir/lite/schema/schema_generated.h")
+#include "tensorflow/compiler/mlir/lite/schema/schema_generated.h"
+#endif
 
 // On-device crash detection with the 1D-CNN from ml-data/Smart_Helmet_ML_Training.ipynb,
 // run through TensorFlow Lite Micro (bundled with the ESP32 Arduino core 3.x; core 4.0 removed it).
@@ -49,11 +54,13 @@ alignas(16) static uint8_t tensorArena[kArenaSize];
 
 static bool setupModel() {
     model = tflite::GetModel(accident_model);
+#ifdef TFLITE_SCHEMA_VERSION
     if (model->version() != TFLITE_SCHEMA_VERSION) {
         Serial.printf("ML: model schema %lu != supported %d\n",
                       (unsigned long)model->version(), TFLITE_SCHEMA_VERSION);
         return false;
     }
+#endif
 
     // Exactly the ops used by the converted Keras model
     resolver.AddExpandDims();
