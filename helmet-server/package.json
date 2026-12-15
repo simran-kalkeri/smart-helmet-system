@@ -1,18 +1,17 @@
 {
   "name": "helmet-server",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "description": "Bridges helmet MQTT events to the dashboard, logs crash outcomes and sends the emergency email",
+  "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "node --test"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "dependencies": {
     "cors": "^2.8.5",
-    "dgram": "^1.0.1",
     "dotenv": "^17.2.3",
     "express": "^5.2.1",
     "mongoose": "^8.1.0",
@@ -21,5 +20,8 @@
     "qrcode": "^1.5.4",
     "qrcode-terminal": "^0.12.0",
     "socket.io": "^4.8.1"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }

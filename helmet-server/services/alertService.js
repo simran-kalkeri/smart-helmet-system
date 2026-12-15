@@ -1,113 +1,104 @@
 /**
- * Alert Management Service
- * Handles accident severity classification and logging
- * 
- * ROLLBACK: Set USE_MONGODB=false in .env to use file-only logging
+ * Accident records: one shape for every source (helmet, phone, dashboard simulation),
+ * saved to logs/accidents.json and, when configured, MongoDB.
  */
-
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const { saveAccident, getAccidents, isMongoDBConnected } = require('./dbService');
 
-const LOGS_DIR = path.join(__dirname, '../logs');
-const ACCIDENTS_LOG = path.join(LOGS_DIR, 'accidents.json');
-
-// Ensure logs directory exists
-if (!fs.existsSync(LOGS_DIR)) {
-    fs.mkdirSync(LOGS_DIR, { recursive: true });
+function logPath() {
+    return process.env.ACCIDENTS_LOG || path.join(__dirname, '..', 'logs', 'accidents.json');
 }
 
-// Initialize accidents log file if it doesn't exist
-if (!fs.existsSync(ACCIDENTS_LOG)) {
-    fs.writeFileSync(ACCIDENTS_LOG, JSON.stringify([], null, 2));
-}
-
-function classifyAccident(accidentData, userResponse) {
-    let severity;
-    let status;
-
-    if (userResponse === 'CANCELLED') {
-        severity = 'FALSE_ALARM';
-        status = 'User confirmed they are okay';
-        console.log('\n✅ ACCIDENT CANCELLED');
-        console.log('  User is conscious and responded');
-        console.log('  Severity: FALSE_ALARM');
-    } else if (userResponse === 'NO_RESPONSE') {
-        severity = 'HIGH';
-        status = 'No response from user - Emergency!';
-        console.log('\n🚨 HIGH SEVERITY ACCIDENT');
-        console.log('  User did not respond within timeout');
-        console.log('  Severity: HIGH');
-        console.log('  ⚠️ EMERGENCY SERVICES SHOULD BE NOTIFIED');
-    }
-
-    const classifiedAccident = {
-        ...accidentData,
-        severity,
-        status,
-        responseTime: Date.now(),
-        userResponse,
-    };
-
-    // Log to file
-    logAccident(classifiedAccident);
-
-    return classifiedAccident;
-}
-
-async function logAccident(accidentData) {
+function readLog() {
+    const file = logPath();
+    if (!fs.existsSync(file)) return [];
     try {
-        const accidentRecord = {
-            ...accidentData,
-            loggedAt: new Date().toISOString(),
-        };
-
-        // Try MongoDB first if enabled
-        if (isMongoDBConnected()) {
-            try {
-                await saveAccident(accidentRecord);
-                console.log('   💾 Saved to MongoDB');
-            } catch (mongoError) {
-                console.error('   ⚠️ MongoDB save failed, using file backup:', mongoError.message);
-            }
-        }
-
-        // Always save to file as backup/fallback
-        const logs = JSON.parse(fs.readFileSync(ACCIDENTS_LOG, 'utf8'));
-        logs.push(accidentRecord);
-        fs.writeFileSync(ACCIDENTS_LOG, JSON.stringify(logs, null, 2));
-        console.log(`   📝 Accident logged to file: ${ACCIDENTS_LOG}`);
+        return JSON.parse(fs.readFileSync(file, 'utf8'));
     } catch (error) {
-        console.error('Error logging accident:', error);
-    }
-}
-
-async function getAccidentLogs() {
-    try {
-        // Use MongoDB if connected
-        if (isMongoDBConnected()) {
-            try {
-                const accidents = await getAccidents({ limit: 1000 });
-                console.log(`📊 Retrieved ${accidents.length} accidents from MongoDB`);
-                return accidents;
-            } catch (mongoError) {
-                console.error('⚠️ MongoDB query failed, falling back to file:', mongoError.message);
-                // Fall through to file-based logging
-            }
-        }
-
-        // Fallback to file-based logging
-        const logs = JSON.parse(fs.readFileSync(ACCIDENTS_LOG, 'utf8'));
-        console.log(`📊 Retrieved ${logs.length} accidents from file`);
-        return logs;
-    } catch (error) {
-        console.error('Error reading accident logs:', error);
+        console.error('Accident log is not valid JSON:', error.message);
         return [];
     }
 }
 
-module.exports = {
-    classifyAccident,
-    logAccident,
-    getAccidentLogs,
-};
+function writeLog(records) {
+    const file = logPath();
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify(records, null, 2));
+}
+
+const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+
+function cleanLocation(location) {
+    if (!location) return null;
+    const latitude = num(location.latitude);
+    const longitude = num(location.longitude);
+    if (latitude === null || longitude === null) return null;
+    return { latitude, longitude };
+}
+
+/**
+ * Build a record. `outcome` is 'confirmed' (no response in the cancel window: high
+ * severity) or 'cancelled' (the rider pressed the button: low severity). Missing
+ * telemetry stays null; nothing is filled in.
+ */
+function buildRecord({
+    outcome,
+    helmetId = 'H001',
+    source = 'UNKNOWN',
+    gForce = null,
+    tilt = null,
+    acceleration = null,
+    confidence = null,
+    location = null,
+    timestamp = Date.now(),
+    emailStatus = 'not_sent',
+}) {
+    if (outcome !== 'confirmed' && outcome !== 'cancelled') {
+        throw new Error(`unknown outcome: ${outcome}`);
+    }
+    const confirmed = outcome === 'confirmed';
+    return {
+        id: `EVT-${timestamp}-${crypto.randomBytes(2).toString('hex')}`,
+        helmetId,
+        source,
+        severity: confirmed ? 'high' : 'low',
+        status: confirmed ? 'Confirmed' : 'Cancelled',
+        isCancelled: !confirmed,
+        gForce: num(gForce),
+        tilt: num(tilt),
+        acceleration: acceleration && typeof acceleration === 'object'
+            ? { x: num(acceleration.x), y: num(acceleration.y), z: num(acceleration.z) }
+            : null,
+        confidence: num(confidence),
+        location: cleanLocation(location),
+        timestamp,
+        emailStatus,
+    };
+}
+
+async function logAccident(record) {
+    const stored = { ...record, loggedAt: new Date().toISOString() };
+    if (isMongoDBConnected()) {
+        await saveAccident(stored);  // returns null on failure; the file is the backup
+    }
+    const records = readLog();
+    records.push(stored);
+    writeLog(records);
+    return stored;
+}
+
+/** All records, newest first. */
+async function getAccidentLogs() {
+    if (isMongoDBConnected()) {
+        try {
+            return await getAccidents({ limit: 1000 });
+        } catch (error) {
+            console.error('MongoDB query failed, reading the file log:', error.message);
+        }
+    }
+    return readLog().sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+}
+
+module.exports = { buildRecord, logAccident, getAccidentLogs };

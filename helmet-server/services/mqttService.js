@@ -1,168 +1,109 @@
+/**
+ * MQTT bridge: receives helmet events on helmet/+/event, logs the outcome of each
+ * crash, sends the emergency email for confirmed crashes and forwards every event
+ * to Socket.IO clients (the dashboard) as `helmet_event`.
+ */
 const mqtt = require('mqtt');
 const alertService = require('./alertService');
 const emailService = require('./emailService');
 
-const MQTT_BROKER = "mqtt://broker.hivemq.com:1883";
-let mqttClient = null;
+const DEFAULT_BROKER = 'mqtt://broker.hivemq.com:1883';
+
+let client = null;
 let io = null;
 
-// Cache for pending accident data (location + telemetry from mobile)
+// Latest ACCIDENT_PENDING details per helmet. The helmet does not know its location,
+// the phone does, so a pending event from either fills in what the other lacks.
 const pendingCache = new Map();
 
-function setSocketIO(socketIO) {
-    io = socketIO;
-}
+const pick = (...values) => values.find((v) => v !== undefined && v !== null);
 
-function initializeMQTT() {
-    mqttClient = mqtt.connect(MQTT_BROKER, {
-        clientId: `helmet_server_${Date.now()}`,
-        clean: true,
-        reconnectPeriod: 1000
-    });
+/**
+ * Handle one event. `deps` is injectable for tests.
+ * Returns the logged record for CRASH_CONFIRMED / CRASH_CANCELLED, otherwise null.
+ */
+async function handleHelmetEvent(event, deps = {}) {
+    const { alerts = alertService, email = emailService, emit = (name, data) => io && io.emit(name, data) } = deps;
+    if (!event || typeof event.type !== 'string') return null;
 
-    mqttClient.on('connect', () => {
-        console.log('✅ Server MQTT connected');
-
-        mqttClient.subscribe('helmet/+/event', { qos: 1 }, (err) => {
-            if (!err) {
-                console.log('📡 Subscribed to helmet/+/event');
-            }
-        });
-    });
-
-    mqttClient.on('message', (topic, message) => {
-        try {
-            const event = JSON.parse(message.toString());
-            console.log(`\n📨 ${event.type} from ${event.source || 'UNKNOWN'}`);
-
-            handleHelmetEvent(event);
-        } catch (error) {
-            console.error('❌ Parse error:', error);
-        }
-    });
-
-    mqttClient.on('error', (err) => {
-        console.error('❌ MQTT error:', err);
-    });
-
-    mqttClient.on('close', () => {
-        console.log('⚠️ MQTT connection closed');
-    });
-}
-
-function handleHelmetEvent(event) {
-    // ALWAYS broadcast to dashboard via WebSocket
-    if (io) {
-        io.emit("helmet_event", event);
-        console.log("   → Broadcast to dashboard");
-    }
-
+    emit('helmet_event', event);
     const helmetId = event.helmetId || 'H001';
 
-    switch (event.type) {
-        case 'ACCIDENT_PENDING':
-            console.log("   ⏳ Accident pending");
-
-            // Cache data from this event (especially location from mobile)
-            const existing = pendingCache.get(helmetId) || {};
-
-            // Merge - prioritize mobile's location
-            if (event.location) {
-                existing.location = event.location;
-                console.log("   📍 Cached location:", event.location);
-            }
-            if (event.gForce) {
-                existing.gForce = event.gForce;
-            }
-            if (event.tilt) {
-                existing.tilt = event.tilt;
-            }
-            if (event.acceleration) {
-                existing.acceleration = event.acceleration;
-            }
-
-            pendingCache.set(helmetId, existing);
-            break;
-
-        case 'CRASH_CANCELLED':
-            console.log("   ✅ Cancelled");
-
-            const cancelCache = pendingCache.get(helmetId) || {};
-
-            alertService.logAccident({
-                gForce: cancelCache.gForce || event.gForce || 0,
-                tilt: cancelCache.tilt || event.tilt || 0,
-                location: cancelCache.location || event.location || null,
-                timestamp: Date.now(),
-                helmetId,
-                source: event.source || 'ESP32',
-                severity: 'low',
-                status: 'Cancelled',
-                isCancelled: true
-            });
-
-            pendingCache.delete(helmetId);
-            break;
-
-        case 'CRASH_CONFIRMED':
-            console.log("   🚨 CONFIRMED");
-
-            // Get cached data from ACCIDENT_PENDING
-            const cache = pendingCache.get(helmetId) || {};
-
-            // Merge: use event data first, fallback to cache
-            const finalGForce = event.gForce || cache.gForce || 0;
-            const finalTilt = event.tilt || cache.tilt || 0;
-            const finalLocation = cache.location || event.location || null;
-            const finalAcceleration = event.acceleration || cache.acceleration || {};
-
-            console.log("   📊 Final merged data:");
-            console.log("      gForce:", finalGForce);
-            console.log("      tilt:", finalTilt);
-            console.log("      location:", finalLocation);
-
-            // Log accident
-            alertService.logAccident({
-                gForce: finalGForce,
-                tilt: finalTilt,
-                acceleration: finalAcceleration,
-                location: finalLocation,
-                timestamp: Date.now(),
-                helmetId,
-                source: event.source || 'ESP32',
-                severity: 'high',
-                status: 'Confirmed',
-                isCancelled: false
-            });
-
-            // Send email with merged data
-            if (finalLocation) {
-                console.log("   📧 Sending email...");
-                emailService.sendAccidentEmail({
-                    gForce: finalGForce,
-                    tilt: finalTilt,
-                    location: finalLocation,
-                    timestamp: Date.now(),
-                    source: event.source || 'ESP32'
-                }).then(result => {
-                    if (result && result.success) {
-                        console.log("   ✅ Email sent successfully");
-                    } else {
-                        console.log("   ⚠️ Email result:", result);
-                    }
-                }).catch(err => {
-                    console.error("   ❌ Email error:", err);
-                });
-            } else {
-                console.log("   ⚠️ No location - email not sent");
-            }
-
-            pendingCache.delete(helmetId);
-            break;
+    if (event.type === 'ACCIDENT_PENDING') {
+        const cached = pendingCache.get(helmetId) || {};
+        pendingCache.set(helmetId, {
+            gForce: pick(event.gForce, cached.gForce),
+            tilt: pick(event.tilt, cached.tilt),
+            acceleration: pick(event.acceleration, cached.acceleration),
+            confidence: pick(event.confidence, cached.confidence),
+            location: pick(event.location, cached.location),
+        });
+        return null;
     }
+
+    if (event.type !== 'CRASH_CONFIRMED' && event.type !== 'CRASH_CANCELLED') return null;
+
+    const cached = pendingCache.get(helmetId) || {};
+    pendingCache.delete(helmetId);
+    const confirmed = event.type === 'CRASH_CONFIRMED';
+
+    const record = alerts.buildRecord({
+        outcome: confirmed ? 'confirmed' : 'cancelled',
+        helmetId,
+        source: event.source || 'UNKNOWN',
+        gForce: pick(event.gForce, cached.gForce),
+        tilt: pick(event.tilt, cached.tilt),
+        acceleration: pick(event.acceleration, cached.acceleration),
+        confidence: pick(event.confidence, cached.confidence),
+        location: pick(event.location, cached.location),
+    });
+    if (confirmed) {
+        record.emailStatus = await email.sendAccidentEmail(record);
+    }
+    const stored = await alerts.logAccident(record);
+    emit('accident_logged', stored);
+    return stored;
 }
 
-module.exports = {
-    initializeMQTT,
-    setSocketIO
-};
+function publishEvent(event) {
+    if (!client || !client.connected) {
+        console.warn('MQTT not connected; event not published:', event.type);
+        return false;
+    }
+    const helmetId = event.helmetId || 'H001';
+    client.publish(`helmet/${helmetId}/event`, JSON.stringify(event), { qos: 1, retain: false });
+    return true;
+}
+
+function initializeMQTT(socketIO, brokerUrl = process.env.MQTT_BROKER_URL || DEFAULT_BROKER) {
+    io = socketIO;
+    client = mqtt.connect(brokerUrl, {
+        clientId: `helmet_server_${Date.now()}`,
+        clean: true,
+        reconnectPeriod: 1000,
+    });
+
+    client.on('connect', () => {
+        console.log(`MQTT connected to ${brokerUrl}`);
+        client.subscribe('helmet/+/event', { qos: 1 });
+    });
+
+    client.on('message', (topic, message, packet) => {
+        // Older firmware published crash events with retain=true; a retained message is
+        // an old event replayed on subscribe, not a new crash.
+        if (packet && packet.retain) return;
+        let event;
+        try {
+            event = JSON.parse(message.toString());
+        } catch (error) {
+            console.error('Ignoring non-JSON MQTT message on', topic);
+            return;
+        }
+        handleHelmetEvent(event).catch((error) => console.error('Event handling failed:', error));
+    });
+
+    client.on('error', (error) => console.error('MQTT error:', error.message));
+    return client;
+}
+
+module.exports = { initializeMQTT, publishEvent, handleHelmetEvent, _pendingCache: pendingCache };
