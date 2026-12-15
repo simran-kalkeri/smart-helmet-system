@@ -10,7 +10,7 @@
 #include "tensorflow/lite/schema/schema_generated.h"
 
 // On-device crash detection with the 1D-CNN from ml-data/Smart_Helmet_ML_Training.ipynb,
-// run through TensorFlow Lite Micro (bundled with the ESP32 Arduino core 3.x).
+// run through TensorFlow Lite Micro (bundled with the ESP32 Arduino core 3.x; core 4.0 removed it).
 //
 // Pipeline: 50 Hz IMU samples -> 100-sample (2 s) ring buffer -> StandardScaler
 // normalisation -> CNN -> crash probability. A crash is reported only when the

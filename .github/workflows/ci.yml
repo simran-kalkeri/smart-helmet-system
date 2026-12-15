@@ -58,16 +58,20 @@ jobs:
       - run: npx tsc --noEmit
 
   firmware:
-    name: Firmware compiles for ESP32
+    name: Firmware compiles for ESP32 (core 3.x)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
       - uses: arduino/setup-arduino-cli@v2
-      - name: Install the ESP32 core (bundles TFLite Micro) and PubSubClient
+      # The 3.x cores bundle TFLite Micro; 4.0 removed it, so pin the newest 3.x.
+      - name: Install the ESP32 core 3.x and PubSubClient
         run: |
           URL=https://espressif.github.io/arduino-esp32/package_esp32_index.json
           arduino-cli core update-index --additional-urls "$URL"
-          arduino-cli core install esp32:esp32 --additional-urls "$URL"
+          VER=$(arduino-cli core search esp32:esp32 --all --additional-urls "$URL" --format json \
+                | jq -r '.. | .releases? // empty | keys[]' | grep -E '^3\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
+          echo "Using esp32:esp32@${VER:-3.3.0}"
+          arduino-cli core install "esp32:esp32@${VER:-3.3.0}" --additional-urls "$URL"
           arduino-cli lib install PubSubClient
       - name: Compile
         run: |

@@ -99,7 +99,7 @@ No demo video or screenshots are in the repository yet. Suggested additions:
 | **Frontend** | Next.js 16, React 19, TypeScript, Leaflet / react-leaflet, Chart.js, Lucide React, React Hot Toast (dashboard); Expo SDK 54, React Native 0.81, expo-sensors, expo-location, expo-camera, react-native-webview (mobile app) |
 | **Backend** | Node.js, Express 5, Socket.IO 4, MQTT.js, Nodemailer 7, qrcode, dotenv |
 | **Database** | JSON file log (`helmet-server/logs/accidents.json`); optional MongoDB via Mongoose 8 |
-| **Embedded** | ESP32 (Arduino core 3.x), MPU6050, PubSubClient, TensorFlow Lite Micro |
+| **Embedded** | ESP32 (Arduino core 3.x; 4.0 dropped the bundled TFLite Micro), MPU6050, PubSubClient, TensorFlow Lite Micro |
 | **ML / AI** | Python, TensorFlow / Keras, scikit-learn, pandas, NumPy, pyserial, `tflite` (flatbuffer patching) |
 | **Tools & DevOps** | Arduino IDE / arduino-cli, Google Colab, HiveMQ public broker, ESLint, GitHub Actions CI, Node test runner |
 
@@ -198,7 +198,7 @@ LED         -> GPIO 2 (built-in)
 ```
 
 1. Copy `SmartHelmet/secrets.example.h` to `SmartHelmet/secrets.h` (git ignores it) and fill in your WiFi. Change `HELMET_ID` in `config.h` if you run more than one helmet.
-2. Open `SmartHelmet/SmartHelmet.ino` in Arduino IDE (ESP32 core 3.x, which bundles TFLite Micro), install the **PubSubClient** library and upload.
+2. Open `SmartHelmet/SmartHelmet.ino` in Arduino IDE with the ESP32 core **3.x**, install the **PubSubClient** library and upload. Core 3.x bundles TFLite Micro; core 4.0 removed it, so on 4.x the sketch won't compile without an external TFLite Micro library.
 3. The serial monitor (115200 baud) should show `ML: TFLite model loaded ...` and `System ready - ML crash detection active`.
 
 ### 4. Run locally
@@ -321,7 +321,7 @@ CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs on every push:
 - **Server tests** (`cd helmet-server && npm test`, Node's built-in test runner, 19 tests): record building and the file log, MQTT event handling with mocked email and storage (merging helmet telemetry with the phone's location, cancel vs confirm, email status), the email body (missing data is stated, never invented; simulations are labelled), and cross-component checks: the app's thresholds and helmet ID match `config.h`, the firmware's scaler matches `scaler_params.json`, and the compiled-in model is byte-identical to `accident_model_tflm.tflite`.
 - **Dashboard:** lint, type check and production build.
 - **Mobile app:** type check.
-- **Firmware:** compiles for `esp32:esp32:esp32` with arduino-cli (ESP32 core 3.x, PubSubClient).
+- **Firmware:** compiles for `esp32:esp32:esp32` with arduino-cli (newest ESP32 core 3.x, PubSubClient).
 
 Hardware checks (not automated):
 
