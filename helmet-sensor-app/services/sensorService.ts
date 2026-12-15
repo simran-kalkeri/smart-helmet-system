@@ -8,6 +8,17 @@ export interface SensorData {
     location: { latitude: number; longitude: number } | null;
 }
 
+// Crash rule shared with the helmet's threshold detector: SmartHelmet/config.h holds the
+// same numbers and helmet-server/test/thresholds.test.js fails if they drift apart.
+// An impact above ACCEL_CRASH_G and a tilt above TILT_THRESHOLD_DEG each add 0.4
+// confidence; above HARD_IMPACT_G is an instant detection.
+export const CRASH_THRESHOLDS = {
+    ACCEL_CRASH_G: 2.5,
+    HARD_IMPACT_G: 3.5,
+    TILT_THRESHOLD_DEG: 60,
+    CRASH_CONFIDENCE: 0.7,
+} as const;
+
 // Alert state to prevent spam
 type AlertState = 'IDLE' | 'ALERT_ACTIVE' | 'RESOLVED';
 
@@ -116,10 +127,7 @@ class SensorService {
         const pitch = Math.abs(Math.atan2(x, Math.sqrt(y * y + z * z)) * (180 / Math.PI));
         const roll = Math.abs(Math.atan2(y, Math.sqrt(x * x + z * z)) * (180 / Math.PI));
 
-        // ESP32 Thresholds (from config.h)
-        const ACCEL_CRASH_G = 2.0;
-        const HARD_IMPACT_G = 3.5;
-        const TILT_THRESHOLD_DEG = 60;
+        const { ACCEL_CRASH_G, HARD_IMPACT_G, TILT_THRESHOLD_DEG, CRASH_CONFIDENCE } = CRASH_THRESHOLDS;
 
         // Confidence-based detection (matching ESP32 crash_detector.cpp)
         let confidence = 0;
@@ -128,13 +136,13 @@ class SensorService {
         if (pitch > TILT_THRESHOLD_DEG || roll > TILT_THRESHOLD_DEG) confidence += 0.4;
         if (A > HARD_IMPACT_G) confidence = 1.0; // Hard impact overrides
 
-        // Trigger crash if confidence >= 0.7 (matching ESP32)
-        if (confidence >= 0.7) {
+        // Trigger crash at CRASH_CONFIDENCE (same rule as the helmet)
+        if (confidence >= CRASH_CONFIDENCE) {
             console.log('🚨 CRASH DETECTED! (ESP32-style confidence-based)');
             console.log(`  Acceleration Magnitude: ${A.toFixed(2)}g ${A > ACCEL_CRASH_G ? '⚠️' : '✓'}`);
             console.log(`  Pitch: ${pitch.toFixed(2)}° ${pitch > TILT_THRESHOLD_DEG ? '⚠️' : '✓'}`);
             console.log(`  Roll: ${roll.toFixed(2)}° ${roll > TILT_THRESHOLD_DEG ? '⚠️' : '✓'}`);
-            console.log(`  Confidence: ${confidence.toFixed(2)} (threshold: 0.7)`);
+            console.log(`  Confidence: ${confidence.toFixed(2)} (threshold: ${CRASH_CONFIDENCE})`);
 
             // Set state to prevent spam and record accident time
             this.alertState = 'ALERT_ACTIVE';

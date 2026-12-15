@@ -1,138 +1,33 @@
-# 🪖 Helmet Sensor App
+# Helmet sensor app
 
-Mobile application prototype that uses phone sensors (accelerometer & gyroscope) to detect accidents and communicate with a laptop server.
+Expo / React Native app (SDK 54). See the [main README](../README.md) for the whole system.
 
-## Features
+## What it does
 
-- **Real-time Sensor Monitoring**: Tracks g-force and tilt angle
-- **Dual-Factor Detection**: 
-  - G-Force threshold: > 2.5g
-  - Tilt threshold: > 45°
-- **WebSocket Communication**: Real-time connection to laptop server
-- **Emergency Alert UI**: 10-second countdown with cancel button
-- **Live Data Display**: View sensor readings in real-time
+- Streams the phone's accelerometer, gyroscope and GPS to the helmet server (Socket.IO), which shows them on the dashboard.
+- Runs the helmet's threshold rule on the phone (`CRASH_THRESHOLDS` in `services/sensorService.ts`, identical to `SmartHelmet/config.h`): an impact above 2.5 g and a tilt above 60 degrees together, or any impact above 3.5 g.
+- On a detection it publishes `ACCIDENT_PENDING` with the phone's location over MQTT. That starts the helmet's 10-second cancel window; the app shows the pending alert and waits for the helmet's `CRASH_CANCELLED` or `CRASH_CONFIRMED`.
+- When the helmet detects a crash itself, the app answers with the phone's location so the alert has a position.
 
-## Prerequisites:
+Cancelling is done with the helmet's button. Without a helmet online, a phone detection stays pending (a phone-only mode is on the roadmap).
 
-- Node.js 18+ installed
-- Expo Go app on your phone ([iOS](https://apps.apple.com/app/expo-go/id982107779) | [Android](https://play.google.com/store/apps/details?id=host.exp.exponent))
-- Phone and laptop on the same WiFi network
-
-## Installation
+## Run
 
 ```bash
-# Install dependencies
 npm install
-
-# Start the development server
-npm start
+npm start          # scan the QR code with Expo Go
+npx tsc --noEmit   # type check (also run in CI)
 ```
 
-## Usage
+Start the helmet server first, then connect by scanning its QR code, by auto-discovery, or by typing `http://<laptop-ip>:3001`. Tap **Start Monitoring**.
 
-### 1. Start the Server
-First, start the laptop server (see `helmet-server` README)
-
-### 2. Find Your Laptop's IP Address
-
-**Windows:**
-```bash
-ipconfig
-```
-Look for "IPv4 Address" under your WiFi adapter (e.g., `192.168.1.5`)
-
-**Mac/Linux:**
-```bash
-ifconfig
-# or
-ip addr
-```
-
-### 3. Run the Mobile App
-
-```bash
-npm start
-```
-
-Scan the QR code with:
-- **iOS**: Camera app
-- **Android**: Expo Go app
-
-### 4. Connect to Server
-
-1. Open the app on your phone
-2. Enter your laptop's IP in the format: `http://192.168.1.x:3001`
-3. Tap "Connect to Server"
-4. Wait for "Connected" status
-5. Tap "Start Monitoring"
-
-## Testing Scenarios
-
-### Test 1: Drop Phone (G-Force Detection)
-1. Start monitoring
-2. Drop phone onto a soft surface (bed/couch) from ~30cm
-3. Expected: Alert should appear
-
-### Test 2: Tilt Detection
-1. Start monitoring
-2. Hold phone flat, then quickly tilt >45°
-3. Expected: Alert should appear
-
-### Test 3: Cancel Button
-1. Trigger an alert
-2. Press "I'M OKAY - CANCEL ALERT" within 10 seconds
-3. Expected: Server logs "FALSE_ALARM"
-
-### Test 4: Timeout
-1. Trigger an alert
-2. Do NOT press the button
-3. Wait for countdown to reach 0
-4. Expected: Server logs "HIGH" severity
-
-## Project Structure
+## Files
 
 ```
-helmet-sensor-app/
-├── App.tsx                    # Main app entry
-├── screens/
-│   └── SensorScreen.tsx       # Main sensor monitoring screen
-├── services/
-│   ├── sensorService.ts       # Accelerometer/gyroscope handling
-│   └── socketService.ts       # WebSocket communication
-└── components/
-    ├── MapPlaceholder.tsx     # Static map UI
-    └── CancelButton.tsx       # Emergency alert overlay
+screens/SensorScreen.tsx      main screen
+services/sensorService.ts     sensors, location, crash rule
+services/mqttService.ts       MQTT events (HELMET_ID, ignores retained messages)
+services/socketService.ts     sensor stream to the server
+services/discoveryService.ts  UDP server discovery
+components/                   live map, QR scanner
 ```
-
-## Troubleshooting
-
-**"Socket not connected" error:**
-- Verify laptop server is running
-- Check that phone and laptop are on same WiFi
-- Ensure IP address is correct
-- Try restarting both server and app
-
-**Sensors not working:**
-- Expo Go app has sensor permissions
-- Try restarting the app
-- Check device has accelerometer/gyroscope (most modern phones do)
-
-**Alert not appearing:**
-- Check server console for detection logs
-- Verify thresholds are being exceeded
-- Try more forceful drop or tilt
-
-## Tech Stack
-
-- React Native + Expo
-- TypeScript
-- expo-sensors (Accelerometer, Gyroscope)
-- Socket.io-client (WebSocket)
-
-## Next Steps
-
-- [ ] Add GPS location tracking
-- [ ] Implement live map with user location
-- [ ] Add battery level monitoring
-- [ ] Persist connection settings
-- [ ] Add notification sounds/vibration

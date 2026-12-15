@@ -41,34 +41,6 @@ class SocketService {
         return this.socket;
     }
 
-    sendAccidentAlert(data: {
-        gForce: number;
-        tilt: number;
-        timestamp: number;
-        location: { latitude: number; longitude: number } | null;
-    }) {
-        if (this.socket?.connected) {
-            console.log('📤 Sending accident alert:', data);
-            this.socket.emit('accident_detected', data);
-        } else {
-            console.error('Socket not connected');
-        }
-    }
-
-    sendCancelResponse() {
-        if (this.socket?.connected) {
-            console.log('📤 Sending cancel response');
-            this.socket.emit('accident_cancelled');
-        }
-    }
-
-    sendNoResponse() {
-        if (this.socket?.connected) {
-            console.log('📤 Sending no response (timeout)');
-            this.socket.emit('no_response');
-        }
-    }
-
     sendSensorData(data: {
         gForce: number;
         tilt: number;
@@ -84,24 +56,6 @@ class SocketService {
         if (this.socket?.connected) {
             this.socket.emit('location_update', location);
         }
-    }
-
-    sendEmailNotification(data: {
-        gForce: number;
-        tilt: number;
-        location: { latitude: number; longitude: number } | null;
-        timestamp: number;
-    }) {
-        if (this.socket?.connected) {
-            console.log('📧 Requesting email notification from server');
-            this.socket.emit('send_email_notification', data);
-        } else {
-            console.error('Socket not connected - cannot send email request');
-        }
-    }
-
-    onAccidentConfirmed(callback: () => void) {
-        this.socket?.on('accident_confirmed', callback);
     }
 
     disconnect() {

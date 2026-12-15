@@ -12,10 +12,9 @@ import {
 } from 'react-native';
 import * as Location from "expo-location";
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import sensorService, { SensorData } from '../services/sensorService';
+import sensorService, { SensorData, CRASH_THRESHOLDS } from '../services/sensorService';
 import socketService from '../services/socketService';
 import LiveMapWebView from '../components/LiveMapWebView';
-import CancelButton from '../components/CancelButton';
 import QRScanner from '../components/QRScanner';
 import discoveryService from '../services/discoveryService';
 import { connectMQTT, onEvent, publishAccidentPending } from '../services/mqttService';
@@ -115,8 +114,8 @@ const SensorScreen: React.FC = () => {
                             if (location) {
                                 console.log('📤 Publishing location for ESP32:', location);
                                 publishAccidentPending({
-                                    gForce: event.telemetry?.gForce || 0,
-                                    acceleration: event.telemetry?.acceleration || { x: 0, y: 0, z: 0 }
+                                    gForce: event.gForce ?? 0,
+                                    acceleration: event.acceleration ?? { x: 0, y: 0, z: 0 }
                                 }, location);
                             }
                         }
@@ -203,12 +202,6 @@ const SensorScreen: React.FC = () => {
 
         socket.on('disconnect', () => {
             setIsConnected(false);
-        });
-
-        // Listen for accident confirmation from server
-        socketService.onAccidentConfirmed(() => {
-            console.log('✅ Server confirmed accident - showing alert');
-            setShowAlert(true);
         });
     };
 
@@ -378,7 +371,7 @@ const SensorScreen: React.FC = () => {
                                 <Text style={styles.dataLabel}>G-Force</Text>
                                 <Text style={[
                                     styles.dataValue,
-                                    sensorData.gForce > 6.5 && styles.dataValueAlert
+                                    sensorData.gForce > CRASH_THRESHOLDS.ACCEL_CRASH_G && styles.dataValueAlert
                                 ]}>
                                     {sensorData.gForce.toFixed(2)}g
                                 </Text>
@@ -388,7 +381,7 @@ const SensorScreen: React.FC = () => {
                                 <Text style={styles.dataLabel}>Tilt</Text>
                                 <Text style={[
                                     styles.dataValue,
-                                    Math.abs(sensorData.tilt) > 60 && styles.dataValueAlert
+                                    Math.abs(sensorData.tilt) > CRASH_THRESHOLDS.TILT_THRESHOLD_DEG && styles.dataValueAlert
                                 ]}>
                                     {sensorData.tilt.toFixed(1)}°
                                 </Text>
@@ -413,7 +406,7 @@ const SensorScreen: React.FC = () => {
                                             styles.tiltBar,
                                             {
                                                 transform: [{ rotate: `${sensorData.tilt}deg` }],
-                                                backgroundColor: Math.abs(sensorData.tilt) > 60 ? '#ef4444' : '#3b82f6'
+                                                backgroundColor: Math.abs(sensorData.tilt) > CRASH_THRESHOLDS.TILT_THRESHOLD_DEG ? '#ef4444' : '#3b82f6'
                                             }
                                         ]}
                                     />
@@ -427,7 +420,7 @@ const SensorScreen: React.FC = () => {
                                 </View>
                             </View>
                             <Text style={styles.tiltMeterHint}>
-                                {Math.abs(sensorData.tilt) > 60 ? '⚠️ Threshold exceeded!' : '✓ Normal range'}
+                                {Math.abs(sensorData.tilt) > CRASH_THRESHOLDS.TILT_THRESHOLD_DEG ? '⚠️ Threshold exceeded!' : '✓ Normal range'}
                             </Text>
                         </View>
 
@@ -453,11 +446,11 @@ const SensorScreen: React.FC = () => {
 
                 {/* Info Section */}
                 <View style={styles.infoSection}>
-                    <Text style={styles.infoTitle}>Detection Thresholds (ESP32-aligned)</Text>
-                    <Text style={styles.infoText}>• G-Force: &gt; 6.5g (confidence +0.4)</Text>
-                    <Text style={styles.infoText}>• Hard Impact: &gt; 9.0g (instant)</Text>
-                    <Text style={styles.infoText}>• Tilt: &gt; 60° (confidence +0.4)</Text>
-                    <Text style={styles.infoText}>• Confidence: ≥ 0.7 required</Text>
+                    <Text style={styles.infoTitle}>Detection thresholds (same as the helmet)</Text>
+                    <Text style={styles.infoText}>• Impact: &gt; {CRASH_THRESHOLDS.ACCEL_CRASH_G} g (confidence +0.4)</Text>
+                    <Text style={styles.infoText}>• Hard impact: &gt; {CRASH_THRESHOLDS.HARD_IMPACT_G} g (instant)</Text>
+                    <Text style={styles.infoText}>• Tilt: &gt; {CRASH_THRESHOLDS.TILT_THRESHOLD_DEG}° (confidence +0.4)</Text>
+                    <Text style={styles.infoText}>• Confidence: ≥ {CRASH_THRESHOLDS.CRASH_CONFIDENCE} required</Text>
                 </View>
             </ScrollView>
 

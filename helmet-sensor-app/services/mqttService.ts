@@ -1,6 +1,8 @@
 import mqtt from 'mqtt';
 
 const BROKER_URL = 'ws://broker.hivemq.com:8000/mqtt';
+// Must match HELMET_ID in SmartHelmet/config.h
+export const HELMET_ID = 'H001';
 let client: mqtt.MqttClient | null = null;
 let eventCallback: ((event: any) => void) | null = null;
 
@@ -18,7 +20,9 @@ export function connectMQTT() {
         client?.subscribe('helmet/+/event', { qos: 1 });
     });
 
-    client.on('message', (topic, payload) => {
+    client.on('message', (topic, payload, packet) => {
+        // A retained message is an old event replayed on subscribe, not a new crash
+        if (packet?.retain) return;
         try {
             const event = JSON.parse(payload.toString());
             if (eventCallback) {
@@ -45,7 +49,7 @@ export function publishAccidentPending(telemetry: any, location: { latitude: num
     if (client && client.connected) {
         const event = {
             type: 'ACCIDENT_PENDING',
-            helmetId: 'H001',
+            helmetId: HELMET_ID,
             source: 'MOBILE',
             timestamp: Date.now(),
             gForce: telemetry.gForce,
@@ -54,7 +58,7 @@ export function publishAccidentPending(telemetry: any, location: { latitude: num
             location
         };
 
-        client.publish('helmet/H001/event', JSON.stringify(event), { qos: 1 });
+        client.publish(`helmet/${HELMET_ID}/event`, JSON.stringify(event), { qos: 1, retain: false });
         console.log("✅ ACCIDENT_PENDING published with location:", location);
     }
 }
