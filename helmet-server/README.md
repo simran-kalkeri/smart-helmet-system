@@ -1,244 +1,56 @@
-# 🖥️ Helmet Sensor Server
+# Helmet server
 
-Node.js server that receives sensor data from mobile app, validates accident detection, and manages alerts.
+Node.js (Express 5 + Socket.IO) bridge between the helmet, the phone app and the dashboard. See the [main README](../README.md) for the whole system.
 
-## Features
+## What it does
 
-- **WebSocket Server**: Real-time communication with mobile app
-- **Dual-Factor Detection**: Validates g-force and tilt thresholds
-- **Alert Classification**: 
-  - `FALSE_ALARM`: User cancelled within 10s
-  - `HIGH`: No response (emergency)
-- **Accident Logging**: JSON logs stored in `logs/accidents.json`
-- **REST API**: View accident history
+- Subscribes to `helmet/+/event` on MQTT and forwards every event to dashboard clients as `helmet_event`.
+- On `CRASH_CONFIRMED` / `CRASH_CANCELLED` it logs one record (merging the helmet's telemetry with the phone's location from the pending events) and, for a confirmed crash, sends the emergency email. Clients receive the record as `accident_logged`.
+- Rebroadcasts the phone's `sensor_data` and `location_update` to the dashboard.
+- Prints a pairing QR code and broadcasts its URL on UDP 45454 for the phone app.
 
-## Prerequisites
-
-- Node.js 18+ installed
-- Laptop and phone on same WiFi network
-
-## Installation
+## Run
 
 ```bash
-# Install dependencies
+cp .env.example .env    # optional: email, MongoDB, broker
 npm install
+npm start               # http://<laptop-ip>:3001
+npm test                # 19 tests, Node's built-in runner
 ```
 
-## Usage
+Without `EMAIL_USER`, `EMAIL_PASS` and `EMAIL_TO`, confirmed crashes are logged with `emailStatus: "not_configured"` and nothing is sent.
 
-### Start the Server
+## Endpoints
 
-```bash
-npm start
-```
+| Method | Path | |
+|---|---|---|
+| GET | `/api/accidents` | `{ total, accidents }`, newest first (MongoDB if enabled, else `logs/accidents.json`) |
+| POST | `/api/simulate` | `{ "outcome": "confirmed" \| "cancelled", "location"? }`; runs a `SIMULATION` record through the same handler |
+| GET | `/api/sensor-data`, `/api/location` | Latest phone readings |
+| GET | `/api/qr-code` | Pairing QR code |
 
-You should see:
-```
-🚀 Helmet Sensor Server Started
-   Port: 3001
-   Server URL: http://localhost:3001
+## Record shape
 
-📡 WebSocket server ready for connections
-   Mobile app should connect to: http://<your-laptop-ip>:3001
-
-🔍 Detection Thresholds:
-   G-Force: > 2.5g
-   Tilt: > 45°
-```
-
-### Find Your Laptop IP:
-
-**Windows:**
-```bash
-ipconfig
-```
-Look for "IPv4 Address" (e.g., `192.168.1.5`)
-
-**Mac/Linux:**
-```bash
-ifconfig
-# or
-ip addr
-```
-
-### View Accident Logs
-
-**Browser:**
-```
-http://localhost:3001/api/accidents
-```
-
-**File:**
-```
-logs/accidents.json
-```
-
-## API Endpoints
-
-### GET `/`
-Server status and info
 ```json
 {
-  "message": "Helmet Sensor Server",
-  "status": "running",
-  "connectedClients": 1,
-  "endpoints": {
-    "accidents": "/api/accidents"
-  }
+  "id": "EVT-1797323672836-03ea", "helmetId": "H001", "source": "ESP32",
+  "severity": "high", "status": "Confirmed", "isCancelled": false,
+  "gForce": 3.21, "tilt": 71.4, "acceleration": { "x": -0.42, "y": 0.18, "z": 0.95 },
+  "confidence": 0.91, "location": { "latitude": 15.3647, "longitude": 75.124 },
+  "timestamp": 1797323672836, "emailStatus": "sent", "loggedAt": "2026-12-15T08:34:32.837Z"
 }
 ```
 
-### GET `/api/accidents`
-List all accident logs
-```json
-{
-  "total": 5,
-  "accidents": [
-    {
-      "detected": true,
-      "reason": "G_FORCE",
-      "severity": "FALSE_ALARM",
-      "timestamp": 1703234567890,
-      "sensorData": {
-        "gForce": 3.2,
-        "tilt": 12.5
-      },
-      "userResponse": "CANCELLED",
-      "loggedAt": "2025-12-22T09:42:47.890Z"
-    }
-  ]
-}
-```
+Telemetry a source did not report is `null`. `severity` is `high` for a confirmed crash and `low` for one the rider cancelled.
 
-## WebSocket Events
-
-### Client → Server
-
-**`accident_detected`**
-```javascript
-{
-  gForce: 3.2,
-  tilt: 50.5,
-  timestamp: 1703234567890,
-  location: { latitude: 12.34, longitude: 56.78 }
-}
-```
-
-**`accident_cancelled`**
-User pressed cancel button
-
-**`no_response`**
-10-second timeout reached
-
-### Server → Client
-
-**`accident_confirmed`**
-Server validated detection, mobile should show alert
-
-## Detection Logic
-
-```javascript
-// Dual-factor detection
-const isGForceAnomaly = gForce > 2.5;
-const isTiltAnomaly = Math.abs(tilt) > 45;
-
-if (isGForceAnomaly || isTiltAnomaly) {
-  // Accident detected
-}
-```
-
-## Project Structure
+## Files
 
 ```
-helmet-server/
-├── server.js                    # Main server entry
-├── services/
-│   ├── detectionService.js      # Accident detection logic
-│   └── alertService.js          # Alert classification & logging
-└── logs/
-    └── accidents.json           # Accident history (auto-created)
+server.js                 REST + Socket.IO
+services/mqttService.js   MQTT bridge, event handling, publishEvent
+services/alertService.js  record shape, file log
+services/emailService.js  emergency email
+services/dbService.js     optional MongoDB
+services/qrService.js, discoveryService.js   pairing
+test/                     unit tests and cross-component checks
 ```
-
-## Console Output Examples
-
-### Client Connected
-```
-✅ Client connected: abc123
-   Total clients: 1
-```
-
-### Accident Detected
-```
-📱 Received accident alert from client: abc123
-   Data: { gForce: 3.2, tilt: 50.5, ... }
-
-🚨 ACCIDENT DETECTED!
-  Reason: TILT
-  G-Force: 3.20g ✓
-  Tilt: 50.50° ⚠️ EXCEEDED
-  Timestamp: 12/22/2025, 3:42:47 PM
-  Location: N/A
-
-   ✅ Accident confirmed - alert sent to mobile
-```
-
-### User Cancelled
-```
-📱 Received cancel response from client: abc123
-
-✅ ACCIDENT CANCELLED
-  User is conscious and responded
-  Severity: FALSE_ALARM
-
-📝 Accident logged to: logs/accidents.json
-   ✅ Accident marked as FALSE_ALARM
-```
-
-### No Response (Emergency)
-```
-📱 Received no response (timeout) from client: abc123
-
-🚨 HIGH SEVERITY ACCIDENT
-  User did not respond within timeout
-  Severity: HIGH
-  ⚠️ EMERGENCY SERVICES SHOULD BE NOTIFIED
-
-📝 Accident logged to: logs/accidents.json
-   🚨 Accident marked as HIGH SEVERITY
-   ⚠️ In production: Trigger emergency alerts here
-```
-
-## Troubleshooting
-
-**Port already in use:**
-```bash
-# Change port in server.js or set environment variable
-PORT=3002 npm start
-```
-
-**Mobile can't connect:**
-- Verify server is running
-- Check firewall settings (allow port 3001)
-- Ensure both devices on same WiFi
-- Try laptop IP instead of localhost
-
-**No logs appearing:**
-- Check `logs/` directory exists
-- Verify write permissions
-- Check console for errors
-
-## Next Steps
-
-- [ ] Add email/SMS notifications for HIGH severity
-- [ ] Implement authentication
-- [ ] Add database instead of JSON files
-- [ ] Create admin dashboard
-- [ ] Add geofencing alerts
-- [ ] Integrate with emergency services API
-
-## Tech Stack
-
-- Node.js
-- Express
-- Socket.io (WebSocket)
-- CORS

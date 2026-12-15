@@ -1,84 +1,43 @@
-# ML Data Collection for Smart Helmet
+# ML data and training
 
-This directory contains tools for collecting sensor data from the ESP32 Smart Helmet to train an accident detection ML model.
+Tools to record labelled IMU data from the helmet, train the crash CNN and get it onto the ESP32. See the [main README](../README.md) for how the model is used on-device.
 
-## Quick Start
+## Pipeline
 
-### 1. Install Dependencies
-```bash
-pip install -r requirements.txt
-```
+1. **Record:** flash the firmware, then run `python data_collector.py` (serial, 115200 baud) and use `collect normal`, `collect accident` or `collect edge_case`. Each session is saved as a CSV in `collected_data/<label>/` (git ignores that folder).
+2. **Train:** open `Smart_Helmet_ML_Training.ipynb` in Google Colab, upload the `normal` and `accident` CSVs and run all cells. It builds 2 s windows (100 samples, 50% overlap) of `ax, ay, az, gx, gy, gz`, fits a `StandardScaler`, trains the 1D-CNN and exports `accident_model.tflite` and `scaler_params.json`.
+3. **Convert for TFLite Micro:** copy `accident_model.tflite` here and run
 
-### 2. Upload Firmware
-- Open `SmartHelmet/SmartHelmet.ino` in Arduino IDE
-- Upload to your ESP32
-- Wait for "System ready" message
+   ```bash
+   pip install tflite==2.18.0 numpy
+   python make_tflm_model.py   # writes accident_model_tflm.tflite and ../SmartHelmet/accident_model.h
+   ```
 
-### 3. Run Data Collector
-```bash
-python data_collector.py
-```
+   The notebook converts with `Optimize.DEFAULT`, which stores one layer's weights as int8 with float input. TFLite Micro can't run that, so the script dequantizes those weights to float32.
+4. **Copy the scaler:** put the values from `scaler_params.json` into `MEAN` and `SCALE` in `../SmartHelmet/ml_crash_detector.cpp`.
 
-### 4. Collect Data
-```
-> collect normal
-[Move helmet for 30-60 seconds]
-[Press Ctrl+C to stop]
+`helmet-server/test/consistency.test.js` checks steps 3 and 4: the header must be byte-identical to `accident_model_tflm.tflite`, and the firmware's scaler must match `scaler_params.json`.
 
-> collect accident
-[Drop helmet on soft surface]
-[Press Ctrl+C to stop]
+## CSV format
 
-> collect edge_case
-[Shake/bump helmet aggressively]
-[Press Ctrl+C to stop]
-```
+`timestamp_ms, ax, ay, az, gx, gy, gz, pitch, roll, label` at 50 Hz (20 ms).
+
+- **Accelerations are in half-g units.** The original recordings were made while the firmware divided +-4 g readings by the +-2 g factor, so a helmet at rest reads about 0.5. The firmware now reads true g and multiplies by `MODEL_ACCEL_UNITS` (0.5, in `config.h`) both before inference and when logging, so new recordings match the existing data and scaler. If you ever retrain from recordings in true g, set `MODEL_ACCEL_UNITS` to 1.0.
+- Gyroscope in deg/s, pitch and roll in degrees.
+
+## Known limitations
+
+- The recorded CSVs are not in the repository, so the model can't be retrained or evaluated from a fresh clone.
+- The notebook splits windows randomly. With 50% overlap, windows from the same recording end up in both train and test, so the accuracy it prints is optimistic; split by recording for a fair number.
+- `edge_case` recordings (shakes, bumps) are collected but not used in training yet.
 
 ## Files
 
-- **`data_collector.py`** - Main Python script for data collection
-- **`requirements.txt`** - Python dependencies
-- **`DATA_COLLECTION_GUIDE.md`** - Comprehensive collection guide
-- **`collected_data/`** - Output directory (auto-created)
-  - `normal/` - Normal riding data
-  - `accident/` - Accident simulation data
-  - `edge_case/` - Edge case data
-
-## Data Format
-
-Each CSV file contains:
-- `timestamp_ms` - Timestamp in milliseconds
-- `ax, ay, az` - Accelerometer data (g-forces)
-- `gx, gy, gz` - Gyroscope data (deg/s)
-- `pitch, roll` - Orientation (degrees)
-- `label` - Class label
-
-Sampling rate: **50Hz** (20ms intervals)
-
-## Data Collection Goals
-
-| Class | Target | Sessions | Duration |
-|-------|--------|----------|----------|
-| normal | 500-1000 samples | 10-15 | 30-60s |
-| accident | 500-1000 samples | 10-15 | 20-40s |
-| edge_case | 500-1000 samples | 10-15 | 30-60s |
-
-## Next Steps
-
-After collecting data:
-
-1. **Verify data** - Check CSV files for quality
-2. **Train model** - Use TensorFlow Lite or Edge Impulse
-3. **Deploy to ESP32** - Replace threshold-based detection
-
-## Documentation
-
-See **[DATA_COLLECTION_GUIDE.md](DATA_COLLECTION_GUIDE.md)** for:
-- Detailed collection scenarios
-- Safety tips
-- Troubleshooting
-- Best practices
-
-## Support
-
-Issues? Check the troubleshooting section in the guide or refer to the main project README.
+| File | |
+|---|---|
+| `data_collector.py` | Serial collector for the firmware's logging mode |
+| `Smart_Helmet_ML_Training.ipynb` | Colab training notebook |
+| `make_tflm_model.py` | Hybrid-quantized model to float32 TFLite Micro model and C header |
+| `accident_model.tflite` | Model as exported by the notebook |
+| `accident_model_tflm.tflite` | The float32 model the firmware runs |
+| `scaler_params.json` | Feature scaling from training |

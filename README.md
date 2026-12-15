@@ -1,11 +1,12 @@
 # Smart Helmet IoT System
 
-An end-to-end accident detection system for two-wheeler riders. An ESP32 helmet with an MPU6050 IMU runs a small 1D-CNN on-device (TensorFlow Lite Micro) to spot crashes, gives the rider a 10-second window to cancel with a button, and otherwise publishes a confirmed crash over MQTT. A Node.js server logs the event, emails an emergency contact with telemetry and a Google Maps link, and streams everything to a Next.js dashboard. An Expo mobile app can stand in for the helmet by using the phone's own sensors and GPS.
+An end-to-end accident detection system for two-wheeler riders. An ESP32 helmet with an MPU6050 IMU runs a small 1D-CNN on-device (TensorFlow Lite Micro) to spot crashes, gives the rider a 10-second window to cancel with a button, and otherwise publishes a confirmed crash over MQTT. A Node.js server logs the event, emails an emergency contact with telemetry and a Google Maps link, and streams everything to a Next.js dashboard. An Expo mobile app adds the phone's GPS position to the alert and can start the helmet's cancel window from the phone's own sensors.
 
 **Problem it solves:** after a crash a rider may be unable to call for help. The helmet detects the impact itself and raises the alarm automatically, while the cancel window keeps false alarms (dropped helmet, bumps) from paging anyone.
 
 ![C++](https://img.shields.io/badge/C++-ESP32%20%2F%20Arduino-00599C?logo=cplusplus&logoColor=white)
 ![TensorFlow Lite Micro](https://img.shields.io/badge/TensorFlow%20Lite-Micro-FF6F00?logo=tensorflow&logoColor=white)
+[![CI](https://github.com/simran-kalkeri/smart-helmet-system/actions/workflows/ci.yml/badge.svg)](https://github.com/simran-kalkeri/smart-helmet-system/actions/workflows/ci.yml)
 ![Node.js](https://img.shields.io/badge/Node.js-Express%205-339933?logo=node.js&logoColor=white)
 ![Next.js](https://img.shields.io/badge/Next.js-16-000000?logo=next.js&logoColor=white)
 ![Expo](https://img.shields.io/badge/Expo-SDK%2054-000020?logo=expo&logoColor=white)
@@ -31,44 +32,48 @@ An end-to-end accident detection system for two-wheeler riders. An ESP32 helmet 
 ## Features
 
 ### On-device crash detection (ESP32 firmware, `SmartHelmet/`)
-- MPU6050 accelerometer + gyroscope read over I2C, with filtering in `imu_filters.cpp`.
-- **ML detector** (`ml_crash_detector.cpp`): samples the IMU at 50 Hz into a 100-sample (2 s) ring buffer, normalises each axis with the training scaler, and runs the CNN through the TensorFlow Lite Micro interpreter every 5 samples (100 ms). A crash is reported only when the probability is at least `ML_CRASH_THRESHOLD` (0.80) for `ML_CONSECUTIVE_HITS` (2) runs in a row **and** the window contains a real impact (`ML_IMPACT_GATE`), so a helmet lying still never triggers.
-- **Threshold fallback** (`crash_detector.cpp`): used automatically if the model fails to load. It adds confidence for acceleration above `ACCEL_CRASH_G` (4.5 g) and tilt above 60 degrees, triggers instantly above `HARD_IMPACT_G` (3.5 g), and decays confidence over time.
-- **State machine** (Monitor, Pending, Cancelled) with an LED that lights during the 10-second cancel window and a push button to cancel.
-- **MQTT** client (PubSubClient) on the public HiveMQ broker, publishing `ACCIDENT_PENDING`, `CRASH_CANCELLED` and `CRASH_CONFIRMED` to `helmet/H001/event`.
+- MPU6050 accelerometer (+-4 g) and gyroscope (+-250 deg/s) read over I2C. The driver wakes the sensor at boot (it powers up asleep) and converts readings to g and deg/s.
+- **ML detector** (`ml_crash_detector.cpp`): samples the IMU at 50 Hz into a 100-sample (2 s) ring buffer, normalises each axis with the training scaler, and runs the CNN through the TensorFlow Lite Micro interpreter every 5 samples (100 ms). A crash is reported only when the probability is at least `ML_CRASH_THRESHOLD` (0.80) for `ML_CONSECUTIVE_HITS` (2) runs in a row **and** the window holds a jump of at least `ML_IMPACT_GATE_G` (1.5 g), so a helmet lying still never triggers.
+- **Threshold fallback** (`crash_detector.cpp`): used automatically if the model fails to load. An impact above `ACCEL_CRASH_G` (2.5 g) and a tilt above 60 degrees each add 0.4 confidence, 0.7 triggers (so it needs both), and above `HARD_IMPACT_G` (3.5 g) triggers at once. The phone app uses the same rule and numbers; a test checks they match.
+- **State machine** (Monitor, Pending) with an LED that lights during the 10-second cancel window and a debounced push button to cancel.
+- **MQTT** client (PubSubClient) on the public HiveMQ broker, publishing `ACCIDENT_PENDING`, `CRASH_CANCELLED` and `CRASH_CONFIRMED` to `helmet/<HELMET_ID>/event`. Each event carries the peak g-force and tilt measured at the crash, not the readings 10 seconds later. Events are never retained, and an event that can't be sent while offline is retried after reconnecting.
+- **Works offline**: boot gives WiFi 15 seconds and carries on, and reconnecting never blocks the cancel window.
 - **Data-logging mode**: send `START:<label>`, `STOP` or `STATUS` over serial to stream labelled samples for training.
 
 ### ML pipeline (`ml-data/`)
 - `data_collector.py` drives the ESP32's logging mode over serial and saves labelled CSVs (`normal`, `accident`, `edge_case`).
-- `Smart_Helmet_ML_Training.ipynb` (Google Colab) trains a binary normal-vs-accident 1D-CNN on 2 s windows of 6 features (`ax, ay, az, gx, gy, gz`): Conv1D(16) -> MaxPool -> Conv1D(32) -> GlobalAvgPool -> Dense(16) -> Dropout(0.3) -> sigmoid, with Adam and binary cross-entropy, then exports `accident_model.tflite`, a C header and `scaler_params.json`.
-- `make_tflm_model.py` makes the exported model runnable on TFLite Micro. Converting with `Optimize.DEFAULT` left the second Conv1D with int8 weights and float input ("hybrid" quantization), which TFLite Micro cannot run. The script dequantizes those weights to float32 and regenerates `SmartHelmet/accident_model.h` as a 16-byte-aligned array (16,352 bytes).
+- `Smart_Helmet_ML_Training.ipynb` (Google Colab) trains a binary normal-vs-accident 1D-CNN on 2 s windows of 6 features (`ax, ay, az, gx, gy, gz`): Conv1D(16) -> MaxPool -> Conv1D(32) -> GlobalAvgPool -> Dense(16) -> Dropout(0.3) -> sigmoid, with Adam and binary cross-entropy, then exports `accident_model.tflite` and `scaler_params.json`. It does not use the `edge_case` recordings yet.
+- `make_tflm_model.py` makes the exported model runnable on TFLite Micro. Converting with `Optimize.DEFAULT` left the second Conv1D with int8 weights and float input ("hybrid" quantization), which TFLite Micro cannot run. The script dequantizes those weights to float32 and regenerates `SmartHelmet/accident_model.h` as a 16-byte-aligned array (16,352 bytes). A test checks that the header is byte-identical to `accident_model_tflm.tflite` and that the firmware's scaler matches `scaler_params.json`.
+- **Units:** the training data was recorded while the firmware divided +-4 g readings by the +-2 g factor, so its accelerations are half the true g (a helmet at rest reads about 0.5, which matches the scaler's mean). The firmware now reads true g and multiplies by `MODEL_ACCEL_UNITS` (0.5) before inference and when logging, so the model and any new recordings keep the units it was trained on.
 
 ### Server (`helmet-server/`)
 - Express 5 + Socket.IO server on port 3001 for the mobile app and dashboard.
-- Subscribes to `helmet/+/event` on MQTT to receive events from any helmet. A pending event is cached, a cancel is logged as low severity, and a confirmed crash is logged as high severity and emailed.
-- Server-side validation of phone-reported accidents (confidence scoring on g-force and tilt) with a 30-second duplicate guard per client.
-- Emergency email via Nodemailer (Gmail) with g-force, gyroscope data, tilt, GPS coordinates and a Google Maps link.
+- Subscribes to `helmet/+/event` on MQTT and forwards every event to the dashboard live (`helmet_event`). Helmet telemetry and the phone's location from the pending events are merged; a cancel is logged as low severity, and a confirmed crash is logged as high severity and emailed. Retained (replayed) messages are ignored.
+- One record shape for every source (helmet, phone, dashboard simulation): severity `high` or `low`, status `Confirmed` or `Cancelled`, the measured telemetry (or `null` when not reported, never filled in) and whether the email went out.
+- Emergency email via Nodemailer (Gmail) to `EMAIL_TO` with the peak g-force, tilt, GPS coordinates and a Google Maps link.
 - Accident log in `logs/accidents.json`, plus optional MongoDB (Mongoose) storage with automatic fallback to the file.
+- `POST /api/simulate` runs a test crash through the same handler, marked `SIMULATION`.
 - Pairing helpers: QR code of the server URL printed in the terminal and served at `/api/qr-code`, and UDP auto-discovery broadcast on port 45454.
 
 ### Mobile app (`helmet-sensor-app/`)
 - Expo / React Native app that streams phone accelerometer, gyroscope and GPS data to the server.
-- On-phone confidence-based detection, a 10-second "I'M OKAY" countdown, and a live map (WebView).
-- Connects by QR scan, UDP auto-discovery or a manually entered URL. Includes an MQTT service for publishing helmet events.
+- On-phone detection with the helmet's threshold rule. A detection publishes `ACCIDENT_PENDING` over MQTT, which starts the helmet's 10-second cancel window; the app then shows the pending alert and waits for the helmet's outcome. When the helmet itself detects a crash, the app adds the phone's GPS position.
+- Connects by QR scan, UDP auto-discovery or a manually entered URL. Live map (WebView).
 
 ### Dashboard (`smart-helmet-dashboard/`)
 - Next.js 16 / React 19 app with pages for the overview, alerts, history, analytics, live map, notifications, profile and settings.
-- Live connection to the helmet server over Socket.IO, Leaflet map, Chart.js analytics and a safety score based on accident history.
+- Live connection to the helmet server over Socket.IO: helmet events appear as they happen, and the status card shows the last helmet event and the last sensor update.
+- Every page reads the same records from the server's `GET /api/accidents`, so alerts, history, analytics and notifications agree. Notifications show whether the email was actually sent.
 - Alert filtering by severity, status and time, CSV export, and auto-deactivation of alerts after 24 hours.
-- API routes that read the server's accident log, plus a `simulate-accident` route that sends a styled emergency email.
+- A **Simulate crash** button that runs the 10-second cancel flow and sends the outcome to the server as a simulation (the email says it is a test).
 - Dark / light theme.
 
 ### How an event flows
 
 ```
-ESP32 helmet ── MQTT (HiveMQ, helmet/H001/event) ──► Helmet server ── Socket.IO ──► Dashboard
-                                                       ▲   │
-Expo mobile app ────────── Socket.IO ──────────────────┘   └── Nodemailer email + accidents.json / MongoDB
+ESP32 helmet ◄── MQTT (HiveMQ, helmet/H001/event) ──► Helmet server ── Socket.IO ──► Dashboard
+                      ▲                                  ▲   │
+Expo mobile app ──────┘ (pending + GPS)   sensor stream ─┘   └── Nodemailer email + accidents.json / MongoDB
 ```
 
 1. The detector flags a crash and publishes `ACCIDENT_PENDING`; the helmet LED turns on.
@@ -77,7 +82,7 @@ Expo mobile app ────────── Socket.IO ───────�
 
 ### Model notes
 - The deployed model is about 16 KB and runs in a 24 KB tensor arena on the ESP32.
-- The training notebook prints test accuracy when it runs, but no saved run or metrics file is committed, so no accuracy figure is claimed here. Set `ML_DEBUG 1` in `config.h` to print the probability and inference time on every run.
+- The training notebook prints test accuracy when it runs, but no saved run or metrics file is committed, so no accuracy figure is claimed here. Its split is random over 50%-overlapping windows, so windows from the same recording land in both train and test; a fair evaluation needs a split by recording. Set `ML_DEBUG 1` in `config.h` to print the probability and inference time on every run.
 
 ## Demo / Screenshots
 
@@ -96,7 +101,7 @@ No demo video or screenshots are in the repository yet. Suggested additions:
 | **Database** | JSON file log (`helmet-server/logs/accidents.json`); optional MongoDB via Mongoose 8 |
 | **Embedded** | ESP32 (Arduino core 3.x), MPU6050, PubSubClient, TensorFlow Lite Micro |
 | **ML / AI** | Python, TensorFlow / Keras, scikit-learn, pandas, NumPy, pyserial, `tflite` (flatbuffer patching) |
-| **Tools & DevOps** | Arduino IDE, Google Colab, HiveMQ public broker, ESLint; no CI or containers |
+| **Tools & DevOps** | Arduino IDE / arduino-cli, Google Colab, HiveMQ public broker, ESLint, GitHub Actions CI, Node test runner |
 
 ## Project Structure
 
@@ -104,13 +109,14 @@ No demo video or screenshots are in the repository yet. Suggested additions:
 smart-helmet-system/
 ├── SmartHelmet/                 # ESP32 firmware (Arduino sketch)
 │   ├── SmartHelmet.ino          # Setup/loop, serial data-collection commands
-│   ├── config.h                 # Thresholds, ML settings, pins
+│   ├── config.h                 # Helmet ID, thresholds, ML settings, pins
+│   ├── secrets.example.h        # WiFi credentials template (copy to secrets.h)
 │   ├── ml_crash_detector.*      # TFLite Micro CNN inference
 │   ├── crash_detector.*         # Threshold fallback detector
 │   ├── accident_model.h         # Model as a C array (generated)
-│   ├── state_machine.*          # Monitor / Pending / Cancelled states
+│   ├── state_machine.*          # Monitor / Pending states, cancel window
 │   ├── mqtt_manager.*           # WiFi + MQTT client
-│   ├── mpu6050.*, imu_filters.* # IMU driver and filtering
+│   ├── mpu6050.*, imu_filters.* # IMU driver, pitch and roll
 │   ├── led.*, button.*          # Status LED and cancel button
 │   └── data_logger.*            # Labelled sample logging for training
 ├── ml-data/                     # Data collection and training
@@ -121,16 +127,17 @@ smart-helmet-system/
 │   └── scaler_params.json       # Feature scaling used on-device
 ├── helmet-server/               # Node.js server
 │   ├── server.js                # Express REST + Socket.IO events
-│   └── services/                # mqtt, detection, alert, email, db, qr, discovery
+│   ├── services/                # mqtt, alert, email, db, qr, discovery
+│   └── test/                    # node:test suites incl. cross-component checks
 ├── helmet-sensor-app/           # Expo mobile app
 │   ├── App.tsx, screens/SensorScreen.tsx
-│   ├── components/              # Cancel button, map, QR scanner
+│   ├── components/              # map, QR scanner
 │   └── services/                # sensor, socket, mqtt, discovery
 └── smart-helmet-dashboard/      # Next.js dashboard
     ├── app/(dashboard)/         # alerts, analytics, history, map, notifications, profile, settings
     ├── app/api/                 # accidents, alerts, history, notifications, simulate-accident
     ├── components/, context/    # UI and accident/theme state
-    └── lib/                     # Socket client and data stores
+    └── lib/                     # Socket client and helmet-server API client
 ```
 
 Each of `ml-data/`, `helmet-server/`, `helmet-sensor-app/` and `smart-helmet-dashboard/` also has its own README with component-level detail.
@@ -138,7 +145,7 @@ Each of `ml-data/`, `helmet-server/`, `helmet-sensor-app/` and `smart-helmet-das
 ## Installation & Setup
 
 ### Prerequisites
-- Node.js 18+ and npm
+- Node.js 20+ and npm
 - Expo Go on an Android or iOS phone (for the mobile app)
 - Laptop and phone on the same WiFi network
 - A Gmail account with an App Password (for email alerts)
@@ -158,25 +165,26 @@ cd helmet-sensor-app && npm install && cd ..
 
 ### 2. Environment variables
 
-`helmet-server/.env`
+`helmet-server/.env` (copy `helmet-server/.env.example`)
 
 | Variable | Purpose |
 |----------|---------|
 | `PORT` | Server port (default `3001`) |
+| `MQTT_BROKER_URL` | Broker (default `mqtt://broker.hivemq.com:1883`) |
 | `EMAIL_USER` | Gmail address used to send alerts |
 | `EMAIL_PASS` | Gmail App Password |
+| `EMAIL_TO` | Emergency contact(s), comma-separated. Without the three email settings, alerts are logged but not emailed |
 | `USE_MONGODB` | `true` to enable MongoDB, otherwise file logging only |
 | `MONGODB_URI` | MongoDB connection string |
 | `MONGODB_DATABASE` | Database name (default `smart_helmet_db`) |
 
-`smart-helmet-dashboard/.env.local`
+`smart-helmet-dashboard/.env.local` (copy `smart-helmet-dashboard/.env.example`)
 
 | Variable | Purpose |
 |----------|---------|
-| `EMAIL_USER`, `EMAIL_PASS` | Gmail credentials for the `simulate-accident` email route |
-| `NEXT_PUBLIC_HELMET_SERVER_URL` | Helmet server URL, e.g. `http://<laptop-ip>:3001` |
-
-The email recipient of the dashboard route is set in `smart-helmet-dashboard/app/api/simulate-accident/route.ts`; change it to your emergency contact.
+| `NEXT_PUBLIC_HELMET_SERVER_URL` | Helmet server URL, e.g. `http://<laptop-ip>:3001` (default `http://localhost:3001`) |
+| `HELMET_SERVER_URL` | Optional server-side URL for the API routes, if different |
+| `RIDER_NAME` | Name shown on alerts, history and notifications (default `Rider`) |
 
 ### 3. ESP32 hardware (optional)
 
@@ -189,9 +197,9 @@ Button      -> GPIO 26 (pull-up)
 LED         -> GPIO 2 (built-in)
 ```
 
-1. Set your WiFi SSID and password at the top of `SmartHelmet/mqtt_manager.cpp`.
-2. Open `SmartHelmet/SmartHelmet.ino` in Arduino IDE (ESP32 core 3.x, which bundles TFLite Micro) and upload.
-3. The serial monitor (115200 baud) should show `ML: TFLite model loaded ...` and `System ready - ML-based accident detection active`.
+1. Copy `SmartHelmet/secrets.example.h` to `SmartHelmet/secrets.h` (git ignores it) and fill in your WiFi. Change `HELMET_ID` in `config.h` if you run more than one helmet.
+2. Open `SmartHelmet/SmartHelmet.ino` in Arduino IDE (ESP32 core 3.x, which bundles TFLite Micro), install the **PubSubClient** library and upload.
+3. The serial monitor (115200 baud) should show `ML: TFLite model loaded ...` and `System ready - ML crash detection active`.
 
 ### 4. Run locally
 
@@ -210,11 +218,15 @@ In the app, connect to `http://<laptop-ip>:3001` (or scan the server's QR code) 
 
 ## Usage
 
-### Simulate an accident with the phone
-1. Drop the phone onto a bed or couch, or tilt it sharply.
-2. The app shows a 10-second countdown.
-3. Tap **I'M OKAY** to log a false alarm, or let it expire to log a high-severity accident and send the email.
-4. Watch the alert appear on the dashboard.
+### Test the alert chain from the dashboard
+1. Open the dashboard and click **Simulate crash**.
+2. Click cancel within 10 seconds to log a cancelled alert, or let it run out to log a confirmed crash and send the email (marked `[SIMULATION]`).
+3. The record appears on the alerts, history, analytics and notifications pages.
+
+### Trigger the helmet from the phone
+1. With the helmet powered on and connected, tap **Start Monitoring** in the app.
+2. Drop the phone onto a bed or couch while tilting it sharply.
+3. The helmet LED lights: press the helmet button to cancel, or wait 10 seconds for a confirmed crash.
 
 ### Collect training data and retrain
 
@@ -224,7 +236,7 @@ pip install -r requirements.txt
 python data_collector.py        # then: collect normal / collect accident / collect edge_case
 ```
 
-Train in `Smart_Helmet_ML_Training.ipynb` on Colab, copy the exported `accident_model.tflite` into `ml-data/`, then make it TFLite Micro compatible:
+The logger writes accelerations in the model's half-g units (see *Units* above), so new recordings match the existing data. Train in `Smart_Helmet_ML_Training.ipynb` on Colab, copy the exported `accident_model.tflite` into `ml-data/`, then make it TFLite Micro compatible:
 
 ```bash
 pip install tflite==2.18.0 numpy
@@ -242,6 +254,7 @@ python make_tflm_model.py       # writes accident_model_tflm.tflite and SmartHel
 | GET | `/api/sensor-data` | Latest sensor reading from the app |
 | GET | `/api/location` | Latest GPS location |
 | GET | `/api/qr-code` | QR code data URL and server URL for pairing |
+| POST | `/api/simulate` | Body `{ "outcome": "confirmed" \| "cancelled", "location"? }`; logs a `SIMULATION` record (and emails if confirmed) |
 
 `GET /api/accidents`
 
@@ -250,19 +263,25 @@ python make_tflm_model.py       # writes accident_model_tflm.tflite and SmartHel
   "total": 1,
   "accidents": [
     {
-      "detected": true,
-      "reason": "G_FORCE",
-      "confidence": 0.8,
-      "severity": "HIGH",
-      "timestamp": 1703234567890,
-      "sensorData": { "gForce": 7.1, "tilt": 64.2 },
-      "status": "No response from user - Emergency!",
-      "responseTime": 1703234577890,
-      "userResponse": "NO_RESPONSE",
-      "loggedAt": "2025-12-22T09:42:47.890Z"
+      "id": "EVT-1797323672836-03ea",
+      "helmetId": "H001",
+      "source": "ESP32",
+      "severity": "high",
+      "status": "Confirmed",
+      "isCancelled": false,
+      "gForce": 3.21,
+      "tilt": 71.4,
+      "acceleration": { "x": -0.42, "y": 0.18, "z": 0.95 },
+      "confidence": 0.91,
+      "location": { "latitude": 15.3647, "longitude": 75.124 },
+      "timestamp": 1797323672836,
+      "emailStatus": "sent",
+      "loggedAt": "2026-12-15T08:34:32.837Z"
     }
   ]
 }
+
+(An example record; telemetry the source didn't report is `null`.)
 ```
 
 `GET /api/qr-code`
@@ -275,72 +294,68 @@ python make_tflm_model.py       # writes accident_model_tflm.tflite and SmartHel
 
 | Direction | Event | Payload / effect |
 |-----------|-------|------------------|
-| App -> server | `accident_detected` | `{ gForce, tilt, timestamp, location }`; validated, then `accident_confirmed` is sent back |
-| App -> server | `accident_cancelled` | Logs a false alarm |
-| App -> server | `no_response` | Logs a high-severity accident |
 | App -> server | `sensor_data`, `location_update` | Rebroadcast to other clients (dashboard) |
-| App -> server | `send_email_notification` | Sends the alert email, replies with `email_sent` |
+| Server -> dashboard | `helmet_event` | Every MQTT helmet event, as received |
+| Server -> dashboard | `accident_logged` | The record logged for a confirmed or cancelled crash |
 | App/dashboard -> server | `trigger_accident_pending` | Publishes `ACCIDENT_PENDING` to MQTT |
 
 ### MQTT
 
 - Topic: `helmet/<helmetId>/event` (server subscribes to `helmet/+/event`)
-- Message `type`: `ACCIDENT_PENDING`, `CRASH_CANCELLED`, `CRASH_CONFIRMED`
+- Message `type`: `ACCIDENT_PENDING`, `CRASH_CANCELLED`, `CRASH_CONFIRMED`; fields `helmetId`, `source`, `gForce`, `tilt`, `confidence`, `acceleration`, `location` (phone only)
+- Published with `retain: false`. A retained crash would be replayed to every new subscriber and logged again
 
 ### Dashboard API routes (`http://localhost:3000`)
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| GET | `/api/accidents` | Accidents from `../helmet-server/logs/accidents.json` with counts by severity |
-| GET | `/api/alerts`, `/api/alerts/active-count` | Alert list and active-alert count |
-| GET | `/api/history`, `/api/notifications` | Event history and notifications |
-| POST | `/api/simulate-accident` | Sends an emergency email; body may include `latitude`, `longitude`, `severity`, `gForce`, `tilt` |
+| GET | `/api/accidents` | Accidents from the helmet server's `GET /api/accidents`, with counts by severity |
+| GET | `/api/alerts`, `/api/alerts/active-count` | Alert list and active-alert count (same records) |
+| GET | `/api/history`, `/api/notifications` | Event history and notifications (same records) |
+| POST | `/api/simulate-accident` | Body `{ "outcome", "latitude"?, "longitude"? }`; forwarded to the server's `POST /api/simulate` |
 
 ## Testing
 
-There are no automated tests (`npm test` in `helmet-server` is the npm placeholder). The dashboard has a linter:
+CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs on every push:
 
-```bash
-cd smart-helmet-dashboard && npm run lint
-```
+- **Server tests** (`cd helmet-server && npm test`, Node's built-in test runner, 19 tests): record building and the file log, MQTT event handling with mocked email and storage (merging helmet telemetry with the phone's location, cancel vs confirm, email status), the email body (missing data is stated, never invented; simulations are labelled), and cross-component checks: the app's thresholds and helmet ID match `config.h`, the firmware's scaler matches `scaler_params.json`, and the compiled-in model is byte-identical to `accident_model_tflm.tflite`.
+- **Dashboard:** lint, type check and production build.
+- **Mobile app:** type check.
+- **Firmware:** compiles for `esp32:esp32:esp32` with arduino-cli (ESP32 core 3.x, PubSubClient).
 
-Manual checks:
+Hardware checks (not automated):
 
 | Check | Action | Expected |
 |-------|--------|----------|
-| Phone drop / tilt | Drop phone onto a soft surface or tilt it sharply | Countdown appears in the app |
-| Cancel | Tap **I'M OKAY** | Logged as a false alarm |
-| Timeout | Wait 10 s | Logged as high severity, email sent |
-| ESP32 boot | Power on and open the serial monitor | WiFi, MQTT and model-loaded messages |
-| ESP32 crash | Drop or shake the helmet | LED on, `ACCIDENT_PENDING` published |
-| ESP32 cancel | Press the button while the LED is on | `CRASH_CANCELLED` published, LED off |
-| Logs | Open `http://localhost:3001/api/accidents` | New entry present |
+| ESP32 boot | Power on and open the serial monitor | `MPU6050 initialized`, WiFi, MQTT and model-loaded messages |
+| ESP32 crash | Drop the helmet onto a soft surface | LED on, `ACCIDENT_PENDING` with the peak g-force |
+| ESP32 cancel | Press the button while the LED is on | `CRASH_CANCELLED`, LED off, a low-severity record |
+| ESP32 timeout | Wait 10 s | `CRASH_CONFIRMED`, a high-severity record and the email |
+| Offline | Power on with WiFi off, then drop the helmet | LED and cancel window still work; the event is sent once WiFi is back |
 
 ## Deployment
 
 The project is built for local, same-network use and has no deployment configuration. General guidance if you want to host it:
 
 - **Server:** run `helmet-server` on any Node.js host (a VM, Render, Railway) with the environment variables above. Enable MongoDB, since the JSON log file does not survive redeploys on most platforms. Open the port for Socket.IO.
-- **Dashboard:** deploy with `npm run build && npm start` or on Vercel, and set `NEXT_PUBLIC_HELMET_SERVER_URL` to the hosted server. The file-reading API routes assume the server's `logs/` folder sits next to the dashboard, so they need changing to call the server API instead.
+- **Dashboard:** deploy with `npm run build && npm start` or on Vercel, and set `NEXT_PUBLIC_HELMET_SERVER_URL` to the hosted server. Set `HELMET_SERVER_URL` if the API routes reach the server at a different address than the browser.
 - **MQTT:** the public HiveMQ broker is shared and unauthenticated. Use a private broker with credentials for anything beyond a demo.
 - **Mobile app:** build with EAS (`eas build`) if you need an installable APK instead of Expo Go.
 
 ## Contributing
 
 1. Fork the repository and create a branch: `git checkout -b feature/your-change`.
-2. Keep changes focused on one component and follow the existing code style. Run `npm run lint` in the dashboard.
-3. If you change detection thresholds or retrain the model, describe how you tested it on hardware.
+2. Keep changes focused on one component and follow the existing code style. Run `npm test` in `helmet-server` and `npm run lint` in the dashboard.
+3. If you change detection thresholds, change them in `SmartHelmet/config.h` and `helmet-sensor-app/services/sensorService.ts` together (the tests check). If you retrain the model, describe how you tested it on hardware.
 4. Commit with a clear message and open a pull request describing what changed and why.
 
 ## Roadmap / Future Improvements
 
-- Pass the Socket.IO instance into the MQTT service (`setSocketIO`) so hardware events reach the dashboard live; the server calls `initializeMQTT(io, ...)` but the function ignores its arguments.
-- Use one set of detection thresholds across firmware, server and mobile app (currently 4.5 g / 6.5 g / 2.0 g respectively).
-- Move WiFi credentials and the email recipient into configuration instead of source files.
-- Have the dashboard read accidents from the server API instead of the server's log file on disk.
-- Train on the `edge_case` data the collector already records, and save the evaluation results with the notebook.
+- Evaluate the model with a split by recording and commit the metrics (confusion matrix, false-alarm rate); train on the `edge_case` recordings.
+- A phone-only mode where the app runs the cancel window itself when no helmet is online.
 - Real authentication for the dashboard login page, which is currently a front-end placeholder.
-- SMS alerts and automated tests for the server.
+- A private, authenticated MQTT broker: anyone can publish to the public HiveMQ topic.
+- SMS alerts.
 
 ## License
 
