@@ -1,7 +1,14 @@
 import { NextResponse } from "next/server";
-import { getHistory } from "@/lib/accidents-store";
+import { fetchAccidents, toHistoryItem } from "@/lib/helmet-server";
+
+export const dynamic = "force-dynamic";
 
 export async function GET() {
-    const history = getHistory();
-    return NextResponse.json(history);
+    try {
+        const accidents = await fetchAccidents();
+        return NextResponse.json(accidents.map(toHistoryItem));
+    } catch (error) {
+        console.error("Could not reach the helmet server:", error);
+        return NextResponse.json([], { status: 502 });
+    }
 }

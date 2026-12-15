@@ -37,13 +37,14 @@ export default function MapView() {
     const [position, setPosition] = useState<[number, number]>([15.3647, 75.1240]); // Default: Hubballi
     const [centerPosition, setCenterPosition] = useState<[number, number]>([15.3647, 75.1240]); // Actual GPS center
     const [isTracking, setIsTracking] = useState(false);
-    const [error, setError] = useState<string | null>(null);
+    const [error, setError] = useState<string | null>(() =>
+        "geolocation" in navigator ? null : "Geolocation not supported by browser."
+    );
     const watchIdRef = useRef<number | null>(null);
 
     useEffect(() => {
         // Fix Leaflet icons
-        // @ts-ignore
-        delete L.Icon.Default.prototype._getIconUrl;
+        delete (L.Icon.Default.prototype as unknown as { _getIconUrl?: unknown })._getIconUrl;
         L.Icon.Default.mergeOptions({
             iconUrl: "https://unpkg.com/leaflet@1.7.1/dist/images/marker-icon.png",
             iconRetinaUrl: "https://unpkg.com/leaflet@1.7.1/dist/images/marker-icon-2x.png",
@@ -90,8 +91,6 @@ export default function MapView() {
                     navigator.geolocation.clearWatch(watchIdRef.current);
                 }
             };
-        } else {
-            setError("Geolocation not supported by browser.");
         }
     }, []);
 
@@ -143,7 +142,7 @@ export default function MapView() {
                 <Marker position={position} icon={userIcon}>
                     <Popup>
                         <div className="popup-content">
-                            <strong>Simran Kalkeri</strong>
+                            <strong>Helmet H001</strong>
                             <br />
                             {isAccidentActive ? (
                                 <span style={{ color: 'red', fontWeight: 'bold' }}>🚨 ACCIDENT DETECTED</span>

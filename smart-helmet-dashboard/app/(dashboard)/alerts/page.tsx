@@ -42,8 +42,6 @@ export default function AlertsPage() {
 
   const filteredAlerts = alerts
     .filter((alert: Alert) => {
-      if (alert.riderName !== "Simran Kalkeri") return false;
-
       if (filter === "all") return true;
       if (filter === "active") return alert.isActive;
       if (filter === "high") return alert.severity === "high";

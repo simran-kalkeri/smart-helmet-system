@@ -9,7 +9,7 @@ export default function ProfilePage() {
         name: "Simran Kalkeri",
         email: "simran.k@example.com",
         phone: "+91 98765 43210",
-        helmetId: "SH-2024-001",
+        helmetId: "H001",
         photo: null
     });
 

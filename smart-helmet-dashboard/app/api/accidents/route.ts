@@ -1,37 +1,14 @@
-import { NextResponse } from 'next/server';
-import fs from 'fs';
-import path from 'path';
+import { NextResponse } from "next/server";
+import { accidentStats, fetchAccidents } from "@/lib/helmet-server";
+
+export const dynamic = "force-dynamic";
 
 export async function GET() {
     try {
-        const logPath = path.join(process.cwd(), '..', 'helmet-server', 'logs', 'accidents.json');
-
-        if (!fs.existsSync(logPath)) {
-            return NextResponse.json({
-                success: true,
-                accidents: [],
-                stats: { total: 0, highSeverity: 0, lowSeverity: 0, falseAlarms: 0, confirmed: 0 }
-            });
-        }
-
-        const data = fs.readFileSync(logPath, 'utf-8');
-        const accidents = JSON.parse(data);
-
-        const stats = {
-            total: accidents.length,
-            highSeverity: accidents.filter((a: any) => a.severity === 'high').length,
-            lowSeverity: accidents.filter((a: any) => a.severity === 'low').length,
-            falseAlarms: accidents.filter((a: any) => a.isCancelled === true).length,
-            confirmed: accidents.filter((a: any) => a.isCancelled === false).length
-        };
-
-        return NextResponse.json({ success: true, accidents, stats });
+        const accidents = await fetchAccidents();
+        return NextResponse.json({ success: true, accidents, stats: accidentStats(accidents) });
     } catch (error) {
-        console.error('Error reading accidents:', error);
-        return NextResponse.json({
-            success: false,
-            accidents: [],
-            stats: { total: 0, highSeverity: 0, lowSeverity: 0, falseAlarms: 0, confirmed: 0 }
-        });
+        console.error("Could not reach the helmet server:", error);
+        return NextResponse.json({ success: false, accidents: [], stats: accidentStats([]) }, { status: 502 });
     }
 }

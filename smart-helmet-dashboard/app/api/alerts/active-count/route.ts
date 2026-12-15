@@ -1,7 +1,13 @@
 import { NextResponse } from "next/server";
-import { getActiveAlertsCount } from "@/lib/accidents-store";
+import { fetchAccidents, toAlert } from "@/lib/helmet-server";
+
+export const dynamic = "force-dynamic";
 
 export async function GET() {
-    const activeCount = getActiveAlertsCount();
-    return NextResponse.json({ count: activeCount });
+    try {
+        const accidents = await fetchAccidents();
+        return NextResponse.json({ count: accidents.map(toAlert).filter((a) => a.isActive).length });
+    } catch {
+        return NextResponse.json({ count: 0 }, { status: 502 });
+    }
 }

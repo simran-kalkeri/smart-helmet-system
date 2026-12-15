@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
+import { createContext, useContext, useEffect, useSyncExternalStore, ReactNode } from 'react';
 
 type Theme = 'dark' | 'light';
 
@@ -12,34 +12,29 @@ interface ThemeContextType {
 
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
+// The saved theme lives in localStorage; every component reads it through this one
+// store, so the sidebar toggle, the header toggle and the charts always agree.
+const listeners = new Set<() => void>();
+const subscribe = (listener: () => void) => {
+    listeners.add(listener);
+    return () => { listeners.delete(listener); };
+};
+const getSnapshot = (): Theme => (localStorage.getItem('theme') === 'light' ? 'light' : 'dark');
+const getServerSnapshot = (): Theme => 'dark';
+
 export function ThemeProvider({ children }: { children: ReactNode }) {
-    const [theme, setThemeState] = useState<Theme>('dark');
-    const [mounted, setMounted] = useState(false);
+    const theme = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
 
     useEffect(() => {
-        // Get theme from localStorage or default to dark
-        const saved = localStorage.getItem('theme') as Theme;
-        if (saved === 'light' || saved === 'dark') {
-            setThemeState(saved);
-            document.documentElement.setAttribute('data-theme', saved);
-        }
-        setMounted(true);
-    }, []);
+        document.documentElement.setAttribute('data-theme', theme);
+    }, [theme]);
 
     const setTheme = (newTheme: Theme) => {
-        setThemeState(newTheme);
         localStorage.setItem('theme', newTheme);
-        document.documentElement.setAttribute('data-theme', newTheme);
+        listeners.forEach((listener) => listener());
     };
 
-    const toggleTheme = () => {
-        setTheme(theme === 'dark' ? 'light' : 'dark');
-    };
-
-    // Prevent hydration mismatch
-    if (!mounted) {
-        return <>{children}</>;
-    }
+    const toggleTheme = () => setTheme(theme === 'dark' ? 'light' : 'dark');
 
     return (
         <ThemeContext.Provider value={{ theme, toggleTheme, setTheme }}>

@@ -19,15 +19,15 @@ const MapView = dynamic(() => import("@/components/Map"), {
   )
 });
 
+type HelmetEvent = {
+  type: string;
+  source?: string;
+  location?: { latitude: number; longitude: number };
+};
+
 export default function Home() {
   const { isAccidentActive, triggerAccident, setAccidentSeverity, clearAccident } = useAccident();
 
-  const userStatus = {
-    status: "online" as const,
-    battery: 85,
-    lastSync: "Just now",
-    deviceId: "SH-2024-001"
-  };
 
   const [simulating, setSimulating] = useState(false);
   const [showSOSModal, setShowSOSModal] = useState(false);
@@ -35,9 +35,11 @@ export default function Home() {
   const [helmetConnected, setHelmetConnected] = useState(false);
   const [liveSensorData, setLiveSensorData] = useState<{ gForce: number, tilt: number } | null>(null);
   const [mqttConnected, setMqttConnected] = useState(false);
+  const [lastEvent, setLastEvent] = useState("None yet");
+  const [lastSync, setLastSync] = useState("Never");
 
   useEffect(() => {
-    const serverUrl = process.env.NEXT_PUBLIC_HELMET_SERVER_URL || 'http://100.106.213.78:3001';
+    const serverUrl = process.env.NEXT_PUBLIC_HELMET_SERVER_URL || 'http://localhost:3001';
     const socket = helmetSocketService.connect(serverUrl);
 
     helmetSocketService.onConnection((connected) => {
@@ -47,6 +49,7 @@ export default function Home() {
 
     helmetSocketService.onSensorData((data) => {
       setLiveSensorData({ gForce: data.gForce, tilt: data.tilt });
+      setLastSync(new Date().toLocaleTimeString());
     });
 
     helmetSocketService.onLocationUpdate((location) => {
@@ -54,7 +57,8 @@ export default function Home() {
     });
 
     if (socket) {
-      socket.on('helmet_event', (event: any) => {
+      socket.on('helmet_event', (event: HelmetEvent) => {
+        setLastEvent(`${event.type} (${event.source || 'unknown'}) at ${new Date().toLocaleTimeString()}`);
         switch (event.type) {
           case 'ACCIDENT_PENDING':
             toast('Impact detected - Monitoring...', { icon: '⚠️', duration: 5000 });
@@ -66,7 +70,7 @@ export default function Home() {
             toast.success('Alert cancelled - Low severity', { duration: 4000 });
             break;
           case 'CRASH_CONFIRMED':
-            toast.error('High severity - Email sent', { duration: 6000 });
+            toast.error('Crash confirmed - no response from rider', { duration: 6000 });
             break;
         }
       });
@@ -118,9 +122,10 @@ export default function Home() {
       await fetch("/api/simulate-accident", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(currentLocation
-          ? { latitude: currentLocation.lat, longitude: currentLocation.lng, severity }
-          : { severity })
+        body: JSON.stringify({
+          outcome: severity === "high" ? "confirmed" : "cancelled",
+          ...(currentLocation ? { latitude: currentLocation.lat, longitude: currentLocation.lng } : {}),
+        })
       });
     } catch (err) { console.error("Error:", err); }
   };
@@ -160,7 +165,12 @@ export default function Home() {
       <div className="grid">
         {/* Left Column */}
         <div className="col-left">
-          <HelmetStatus {...userStatus} />
+          <HelmetStatus
+            status={helmetConnected ? "online" : "offline"}
+            lastEvent={lastEvent}
+            lastSync={lastSync}
+            deviceId="H001"
+          />
 
           {/* Sensor Fusion Card */}
           <div className="glass-panel card">

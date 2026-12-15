@@ -1,15 +1,15 @@
 "use client";
 
-import { Wifi, WifiOff, Battery, RefreshCw, Activity } from "lucide-react";
+import { Wifi, WifiOff, Radio, RefreshCw, Activity } from "lucide-react";
 
 type HelmetStatusProps = {
     status: "online" | "offline";
-    battery: number;
+    lastEvent: string;
     lastSync: string;
     deviceId: string;
 };
 
-export default function HelmetStatus({ status, battery, lastSync, deviceId }: HelmetStatusProps) {
+export default function HelmetStatus({ status, lastEvent, lastSync, deviceId }: HelmetStatusProps) {
     return (
         <div className="helmet-status-card glass-panel">
             <div className="card-header">
@@ -33,11 +33,11 @@ export default function HelmetStatus({ status, battery, lastSync, deviceId }: He
 
                 <div className="status-item">
                     <div className="icon-wrapper accent">
-                        <Battery size={20} className={battery < 20 ? "low-battery" : ""} />
+                        <Radio size={20} />
                     </div>
                     <div className="status-info">
-                        <label>Battery</label>
-                        <span className={battery < 20 ? "text-danger" : ""}>{battery}%</span>
+                        <label>Last helmet event</label>
+                        <span>{lastEvent}</span>
                     </div>
                 </div>
 
@@ -46,7 +46,7 @@ export default function HelmetStatus({ status, battery, lastSync, deviceId }: He
                         <RefreshCw size={16} />
                     </div>
                     <div className="status-info">
-                        <label>Last Synced</label>
+                        <label>Last sensor data</label>
                         <span>{lastSync}</span>
                     </div>
                 </div>

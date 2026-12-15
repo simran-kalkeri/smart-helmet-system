@@ -52,11 +52,11 @@ export default function SOSCancelModal({ onCancel, onTimeout }: SOSCancelModalPr
                 </p>
 
                 <button className="cancel-sos-btn" onClick={onCancel}>
-                    ✓ I'M OKAY - CANCEL SOS
+                    ✓ I&apos;M OKAY - CANCEL SOS
                 </button>
 
                 <p className="sos-warning">
-                    If you don't respond, emergency contacts will be notified with your location.
+                    If you don&apos;t respond, emergency contacts will be notified with your location.
                 </p>
             </div>
 
