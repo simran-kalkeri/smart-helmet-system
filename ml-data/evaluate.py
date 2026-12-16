@@ -82,8 +82,9 @@ def replay_ml(x, predict, mean, scale):
     alarms, hits, t = [], 0, 0
     start = 0  # sample index where the current buffer began filling
     while True:
-        # buffer full at start+W-1; first inference there, then every STRIDE samples
-        idx = list(range(start + W - 1, n, STRIDE))
+        # As mlCrashDetected(): the call that fills the buffer counts as 1 of STRIDE,
+        # so the first inference is STRIDE-1 samples after the buffer is full.
+        idx = list(range(start + W - 1 + STRIDE - 1, n, STRIDE))
         if not idx:
             break
         batch = np.stack([(x[i - W + 1:i + 1] - mean) / scale for i in idx]).astype(np.float32)

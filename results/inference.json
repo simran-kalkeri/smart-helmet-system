@@ -1,0 +1,6 @@
+{
+ "inference_ms": 79,
+ "how": "ML_DEBUG 1 in SmartHelmet/config.h; the serial monitor prints the Invoke() time on every run",
+ "hardware": "the helmet's ESP32, TFLite Micro reference float kernels",
+ "source": "measured by a team member; the serial log is not in the repository"
+}

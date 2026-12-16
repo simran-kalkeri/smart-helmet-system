@@ -2,6 +2,8 @@
 
 An end-to-end accident detection system for two-wheeler riders. An ESP32 helmet with an MPU6050 IMU runs a small 1D-CNN on-device (TensorFlow Lite Micro) to spot crashes, gives the rider a 10-second window to cancel with a button, and otherwise publishes a confirmed crash over MQTT. A Node.js server logs the event, emails an emergency contact with telemetry and a Google Maps link, and streams everything to a Next.js dashboard. An Expo mobile app adds the phone's GPS position to the alert and can start the helmet's cancel window from the phone's own sensors.
 
+**Project site:** [simran-kalkeri.github.io/smart-helmet-system](https://simran-kalkeri.github.io/smart-helmet-system/) replays the real sensor recordings through the shipped model and the firmware's alarm rule in your browser.
+
 **Problem it solves:** after a crash a rider may be unable to call for help. The helmet detects the impact itself and raises the alarm automatically, while the cancel window keeps false alarms (dropped helmet, bumps) from paging anyone.
 
 ![C++](https://img.shields.io/badge/C++-ESP32%20%2F%20Arduino-00599C?logo=cplusplus&logoColor=white)
@@ -152,8 +154,10 @@ smart-helmet-system/
 │   ├── make_tflm_model.py       # Makes the model TFLite Micro compatible
 │   ├── accident_model*.tflite   # Exported models
 │   └── scaler_params.json       # Feature scaling used on-device
-├── results/                     # evaluation.json, latency.json
+├── results/                     # evaluation.json, latency.json, inference.json
+├── site/                        # Project site (GitHub Pages); data built by tools/build_site_data.py
 ├── tools/measure_latency.js     # Alert latency through broker, server and Socket.IO
+├── tools/build_site_data.py     # Recordings, model weights and results -> site/assets/data.js
 ├── helmet-server/               # Node.js server
 │   ├── server.js                # Express REST + Socket.IO events
 │   ├── services/                # mqtt, alert, email, db, qr, discovery
@@ -278,6 +282,7 @@ python make_tflm_model.py       # writes accident_model_tflm.tflite and SmartHel
 cd ml-data && pip install -r requirements.txt
 python evaluate.py              # held-out folds, alarm replay, threshold baseline -> results/evaluation.json
 cd .. && node tools/measure_latency.js 30   # needs npm ci in helmet-server and smart-helmet-dashboard -> results/latency.json
+pip install tflite==2.18.0 numpy && python tools/build_site_data.py   # rebuilds the site's data and checks its model copy
 ```
 
 ## API Documentation

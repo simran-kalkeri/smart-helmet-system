@@ -374,10 +374,10 @@
     "label": "accident",
     "duration_s": 46.92,
     "alarms": [
-     3.98,
-     16.58,
-     29.18,
-     41.78
+     3.96,
+     16.64,
+     33.12,
+     45.8
     ]
    },
    {
@@ -395,10 +395,10 @@
     "label": "accident",
     "duration_s": 46.92,
     "alarms": [
-     3.98,
-     16.58,
-     29.18,
-     41.78
+     3.96,
+     16.64,
+     29.32,
+     42.0
     ]
    },
    {
@@ -416,10 +416,10 @@
     "label": "accident",
     "duration_s": 46.92,
     "alarms": [
-     3.98,
-     16.58,
-     29.18,
-     41.78
+     3.96,
+     16.64,
+     29.32,
+     42.0
     ]
    },
    {
@@ -437,11 +437,11 @@
     "label": "accident",
     "duration_s": 66.1,
     "alarms": [
-     4.98,
-     18.28,
-     30.88,
-     43.48,
-     56.08
+     5.06,
+     18.34,
+     31.02,
+     43.7,
+     56.38
     ]
    },
    {
@@ -459,401 +459,401 @@
     "label": "accident",
     "duration_s": 66.1,
     "alarms": [
-     4.48,
-     18.28,
-     30.88,
-     43.48,
-     56.08
-    ]
-   },
-   {
-    "fold": "normal_20260110_210040|accident_20260110_210357",
-    "seed": 2,
-    "name": "normal_20260110_210040",
-    "label": "normal",
-    "duration_s": 40.6,
-    "alarms": []
-   },
-   {
-    "fold": "normal_20260110_210040|accident_20260110_210357",
-    "seed": 2,
-    "name": "accident_20260110_210357",
-    "label": "accident",
-    "duration_s": 66.1,
-    "alarms": [
-     4.58,
-     18.28,
-     30.88,
-     43.48,
-     56.08
-    ]
-   },
-   {
-    "fold": "normal_20260110_210040|accident_20260110_210546",
-    "seed": 0,
-    "name": "normal_20260110_210040",
-    "label": "normal",
-    "duration_s": 40.6,
-    "alarms": []
-   },
-   {
-    "fold": "normal_20260110_210040|accident_20260110_210546",
-    "seed": 0,
-    "name": "accident_20260110_210546",
-    "label": "accident",
-    "duration_s": 48.8,
-    "alarms": [
-     4.58,
-     17.18,
-     29.78,
-     42.38
-    ]
-   },
-   {
-    "fold": "normal_20260110_210040|accident_20260110_210546",
-    "seed": 1,
-    "name": "normal_20260110_210040",
-    "label": "normal",
-    "duration_s": 40.6,
-    "alarms": []
-   },
-   {
-    "fold": "normal_20260110_210040|accident_20260110_210546",
-    "seed": 1,
-    "name": "accident_20260110_210546",
-    "label": "accident",
-    "duration_s": 48.8,
-    "alarms": [
-     4.58,
-     17.18,
-     29.78,
-     42.38
-    ]
-   },
-   {
-    "fold": "normal_20260110_210040|accident_20260110_210546",
-    "seed": 2,
-    "name": "normal_20260110_210040",
-    "label": "normal",
-    "duration_s": 40.6,
-    "alarms": []
-   },
-   {
-    "fold": "normal_20260110_210040|accident_20260110_210546",
-    "seed": 2,
-    "name": "accident_20260110_210546",
-    "label": "accident",
-    "duration_s": 48.8,
-    "alarms": [
-     4.68,
-     17.28,
-     29.88,
-     42.48
-    ]
-   },
-   {
-    "fold": "normal_20260110_210242|accident_20260110_210132",
-    "seed": 0,
-    "name": "normal_20260110_210242",
-    "label": "normal",
-    "duration_s": 47.24,
-    "alarms": [
-     30.48
-    ]
-   },
-   {
-    "fold": "normal_20260110_210242|accident_20260110_210132",
-    "seed": 0,
-    "name": "accident_20260110_210132",
-    "label": "accident",
-    "duration_s": 46.92,
-    "alarms": [
-     3.98,
-     16.58,
-     29.18,
-     41.78
-    ]
-   },
-   {
-    "fold": "normal_20260110_210242|accident_20260110_210132",
-    "seed": 1,
-    "name": "normal_20260110_210242",
-    "label": "normal",
-    "duration_s": 47.24,
-    "alarms": [
-     30.08
-    ]
-   },
-   {
-    "fold": "normal_20260110_210242|accident_20260110_210132",
-    "seed": 1,
-    "name": "accident_20260110_210132",
-    "label": "accident",
-    "duration_s": 46.92,
-    "alarms": [
-     3.98,
-     16.58,
-     29.18,
-     41.78
-    ]
-   },
-   {
-    "fold": "normal_20260110_210242|accident_20260110_210132",
-    "seed": 2,
-    "name": "normal_20260110_210242",
-    "label": "normal",
-    "duration_s": 47.24,
-    "alarms": [
-     30.18
-    ]
-   },
-   {
-    "fold": "normal_20260110_210242|accident_20260110_210132",
-    "seed": 2,
-    "name": "accident_20260110_210132",
-    "label": "accident",
-    "duration_s": 46.92,
-    "alarms": [
-     3.98,
-     16.58,
-     29.18,
-     41.78
-    ]
-   },
-   {
-    "fold": "normal_20260110_210242|accident_20260110_210357",
-    "seed": 0,
-    "name": "normal_20260110_210242",
-    "label": "normal",
-    "duration_s": 47.24,
-    "alarms": []
-   },
-   {
-    "fold": "normal_20260110_210242|accident_20260110_210357",
-    "seed": 0,
-    "name": "accident_20260110_210357",
-    "label": "accident",
-    "duration_s": 66.1,
-    "alarms": [
-     4.68,
-     18.28,
-     30.88,
-     43.48,
-     56.08
-    ]
-   },
-   {
-    "fold": "normal_20260110_210242|accident_20260110_210357",
-    "seed": 1,
-    "name": "normal_20260110_210242",
-    "label": "normal",
-    "duration_s": 47.24,
-    "alarms": [
-     30.68
-    ]
-   },
-   {
-    "fold": "normal_20260110_210242|accident_20260110_210357",
-    "seed": 1,
-    "name": "accident_20260110_210357",
-    "label": "accident",
-    "duration_s": 66.1,
-    "alarms": [
-     4.48,
-     18.28,
-     30.88,
-     43.48,
-     56.08
-    ]
-   },
-   {
-    "fold": "normal_20260110_210242|accident_20260110_210357",
-    "seed": 2,
-    "name": "normal_20260110_210242",
-    "label": "normal",
-    "duration_s": 47.24,
-    "alarms": []
-   },
-   {
-    "fold": "normal_20260110_210242|accident_20260110_210357",
-    "seed": 2,
-    "name": "accident_20260110_210357",
-    "label": "accident",
-    "duration_s": 66.1,
-    "alarms": [
-     4.38,
-     18.28,
-     30.88,
-     43.48,
-     56.08
-    ]
-   },
-   {
-    "fold": "normal_20260110_210242|accident_20260110_210546",
-    "seed": 0,
-    "name": "normal_20260110_210242",
-    "label": "normal",
-    "duration_s": 47.24,
-    "alarms": [
-     30.48,
-     47.18
-    ]
-   },
-   {
-    "fold": "normal_20260110_210242|accident_20260110_210546",
-    "seed": 0,
-    "name": "accident_20260110_210546",
-    "label": "accident",
-    "duration_s": 48.8,
-    "alarms": [
-     4.58,
-     17.18,
-     29.78,
-     42.38
-    ]
-   },
-   {
-    "fold": "normal_20260110_210242|accident_20260110_210546",
-    "seed": 1,
-    "name": "normal_20260110_210242",
-    "label": "normal",
-    "duration_s": 47.24,
-    "alarms": [
-     30.38,
-     46.68
-    ]
-   },
-   {
-    "fold": "normal_20260110_210242|accident_20260110_210546",
-    "seed": 1,
-    "name": "accident_20260110_210546",
-    "label": "accident",
-    "duration_s": 48.8,
-    "alarms": [
-     4.58,
-     17.18,
-     29.78,
-     42.38
-    ]
-   },
-   {
-    "fold": "normal_20260110_210242|accident_20260110_210546",
-    "seed": 2,
-    "name": "normal_20260110_210242",
-    "label": "normal",
-    "duration_s": 47.24,
-    "alarms": [
-     30.28,
-     47.08
-    ]
-   },
-   {
-    "fold": "normal_20260110_210242|accident_20260110_210546",
-    "seed": 2,
-    "name": "accident_20260110_210546",
-    "label": "accident",
-    "duration_s": 48.8,
-    "alarms": [
-     4.58,
-     17.18,
-     29.78,
-     42.38
-    ]
-   },
-   {
-    "fold": "normal_20260110_210458|accident_20260110_210132",
-    "seed": 0,
-    "name": "normal_20260110_210458",
-    "label": "normal",
-    "duration_s": 41.4,
-    "alarms": [
-     39.08
-    ]
-   },
-   {
-    "fold": "normal_20260110_210458|accident_20260110_210132",
-    "seed": 0,
-    "name": "accident_20260110_210132",
-    "label": "accident",
-    "duration_s": 46.92,
-    "alarms": [
-     3.98,
-     16.58,
-     29.18,
-     41.78
-    ]
-   },
-   {
-    "fold": "normal_20260110_210458|accident_20260110_210132",
-    "seed": 1,
-    "name": "normal_20260110_210458",
-    "label": "normal",
-    "duration_s": 41.4,
-    "alarms": [
-     39.68
-    ]
-   },
-   {
-    "fold": "normal_20260110_210458|accident_20260110_210132",
-    "seed": 1,
-    "name": "accident_20260110_210132",
-    "label": "accident",
-    "duration_s": 46.92,
-    "alarms": [
-     4.08,
-     16.68,
-     29.28,
-     41.88
-    ]
-   },
-   {
-    "fold": "normal_20260110_210458|accident_20260110_210132",
-    "seed": 2,
-    "name": "normal_20260110_210458",
-    "label": "normal",
-    "duration_s": 41.4,
-    "alarms": [
-     39.48
-    ]
-   },
-   {
-    "fold": "normal_20260110_210458|accident_20260110_210132",
-    "seed": 2,
-    "name": "accident_20260110_210132",
-    "label": "accident",
-    "duration_s": 46.92,
-    "alarms": [
-     4.08,
-     16.68,
-     29.28,
-     41.88
-    ]
-   },
-   {
-    "fold": "normal_20260110_210458|accident_20260110_210357",
-    "seed": 0,
-    "name": "normal_20260110_210458",
-    "label": "normal",
-    "duration_s": 41.4,
-    "alarms": [
-     39.48
-    ]
-   },
-   {
-    "fold": "normal_20260110_210458|accident_20260110_210357",
-    "seed": 0,
-    "name": "accident_20260110_210357",
-    "label": "accident",
-    "duration_s": 66.1,
-    "alarms": [
-     5.18,
-     18.48,
-     31.08,
-     43.68,
+     4.46,
+     18.24,
+     30.92,
+     43.6,
      56.28
     ]
    },
    {
+    "fold": "normal_20260110_210040|accident_20260110_210357",
+    "seed": 2,
+    "name": "normal_20260110_210040",
+    "label": "normal",
+    "duration_s": 40.6,
+    "alarms": []
+   },
+   {
+    "fold": "normal_20260110_210040|accident_20260110_210357",
+    "seed": 2,
+    "name": "accident_20260110_210357",
+    "label": "accident",
+    "duration_s": 66.1,
+    "alarms": [
+     4.46,
+     18.24,
+     30.92,
+     43.6,
+     56.28
+    ]
+   },
+   {
+    "fold": "normal_20260110_210040|accident_20260110_210546",
+    "seed": 0,
+    "name": "normal_20260110_210040",
+    "label": "normal",
+    "duration_s": 40.6,
+    "alarms": []
+   },
+   {
+    "fold": "normal_20260110_210040|accident_20260110_210546",
+    "seed": 0,
+    "name": "accident_20260110_210546",
+    "label": "accident",
+    "duration_s": 48.8,
+    "alarms": [
+     4.66,
+     17.34,
+     30.02,
+     42.7
+    ]
+   },
+   {
+    "fold": "normal_20260110_210040|accident_20260110_210546",
+    "seed": 1,
+    "name": "normal_20260110_210040",
+    "label": "normal",
+    "duration_s": 40.6,
+    "alarms": []
+   },
+   {
+    "fold": "normal_20260110_210040|accident_20260110_210546",
+    "seed": 1,
+    "name": "accident_20260110_210546",
+    "label": "accident",
+    "duration_s": 48.8,
+    "alarms": [
+     4.56,
+     17.24,
+     29.92,
+     42.6
+    ]
+   },
+   {
+    "fold": "normal_20260110_210040|accident_20260110_210546",
+    "seed": 2,
+    "name": "normal_20260110_210040",
+    "label": "normal",
+    "duration_s": 40.6,
+    "alarms": []
+   },
+   {
+    "fold": "normal_20260110_210040|accident_20260110_210546",
+    "seed": 2,
+    "name": "accident_20260110_210546",
+    "label": "accident",
+    "duration_s": 48.8,
+    "alarms": [
+     4.66,
+     17.34,
+     30.02,
+     42.7
+    ]
+   },
+   {
+    "fold": "normal_20260110_210242|accident_20260110_210132",
+    "seed": 0,
+    "name": "normal_20260110_210242",
+    "label": "normal",
+    "duration_s": 47.24,
+    "alarms": [
+     30.46
+    ]
+   },
+   {
+    "fold": "normal_20260110_210242|accident_20260110_210132",
+    "seed": 0,
+    "name": "accident_20260110_210132",
+    "label": "accident",
+    "duration_s": 46.92,
+    "alarms": [
+     3.96,
+     16.64,
+     29.32,
+     42.0
+    ]
+   },
+   {
+    "fold": "normal_20260110_210242|accident_20260110_210132",
+    "seed": 1,
+    "name": "normal_20260110_210242",
+    "label": "normal",
+    "duration_s": 47.24,
+    "alarms": [
+     30.16
+    ]
+   },
+   {
+    "fold": "normal_20260110_210242|accident_20260110_210132",
+    "seed": 1,
+    "name": "accident_20260110_210132",
+    "label": "accident",
+    "duration_s": 46.92,
+    "alarms": [
+     3.96,
+     16.64,
+     29.32,
+     42.0
+    ]
+   },
+   {
+    "fold": "normal_20260110_210242|accident_20260110_210132",
+    "seed": 2,
+    "name": "normal_20260110_210242",
+    "label": "normal",
+    "duration_s": 47.24,
+    "alarms": [
+     30.16
+    ]
+   },
+   {
+    "fold": "normal_20260110_210242|accident_20260110_210132",
+    "seed": 2,
+    "name": "accident_20260110_210132",
+    "label": "accident",
+    "duration_s": 46.92,
+    "alarms": [
+     3.96,
+     16.64,
+     29.32,
+     42.0
+    ]
+   },
+   {
+    "fold": "normal_20260110_210242|accident_20260110_210357",
+    "seed": 0,
+    "name": "normal_20260110_210242",
+    "label": "normal",
+    "duration_s": 47.24,
+    "alarms": []
+   },
+   {
+    "fold": "normal_20260110_210242|accident_20260110_210357",
+    "seed": 0,
+    "name": "accident_20260110_210357",
+    "label": "accident",
+    "duration_s": 66.1,
+    "alarms": [
+     4.66,
+     18.24,
+     30.92,
+     43.6,
+     56.28
+    ]
+   },
+   {
+    "fold": "normal_20260110_210242|accident_20260110_210357",
+    "seed": 1,
+    "name": "normal_20260110_210242",
+    "label": "normal",
+    "duration_s": 47.24,
+    "alarms": [
+     30.66
+    ]
+   },
+   {
+    "fold": "normal_20260110_210242|accident_20260110_210357",
+    "seed": 1,
+    "name": "accident_20260110_210357",
+    "label": "accident",
+    "duration_s": 66.1,
+    "alarms": [
+     4.36,
+     18.24,
+     30.92,
+     43.6,
+     56.28
+    ]
+   },
+   {
+    "fold": "normal_20260110_210242|accident_20260110_210357",
+    "seed": 2,
+    "name": "normal_20260110_210242",
+    "label": "normal",
+    "duration_s": 47.24,
+    "alarms": []
+   },
+   {
+    "fold": "normal_20260110_210242|accident_20260110_210357",
+    "seed": 2,
+    "name": "accident_20260110_210357",
+    "label": "accident",
+    "duration_s": 66.1,
+    "alarms": [
+     4.36,
+     18.24,
+     30.92,
+     43.6,
+     56.28
+    ]
+   },
+   {
+    "fold": "normal_20260110_210242|accident_20260110_210546",
+    "seed": 0,
+    "name": "normal_20260110_210242",
+    "label": "normal",
+    "duration_s": 47.24,
+    "alarms": [
+     30.46,
+     47.14
+    ]
+   },
+   {
+    "fold": "normal_20260110_210242|accident_20260110_210546",
+    "seed": 0,
+    "name": "accident_20260110_210546",
+    "label": "accident",
+    "duration_s": 48.8,
+    "alarms": [
+     4.66,
+     17.34,
+     30.02,
+     42.7
+    ]
+   },
+   {
+    "fold": "normal_20260110_210242|accident_20260110_210546",
+    "seed": 1,
+    "name": "normal_20260110_210242",
+    "label": "normal",
+    "duration_s": 47.24,
+    "alarms": [
+     30.46,
+     46.64
+    ]
+   },
+   {
+    "fold": "normal_20260110_210242|accident_20260110_210546",
+    "seed": 1,
+    "name": "accident_20260110_210546",
+    "label": "accident",
+    "duration_s": 48.8,
+    "alarms": [
+     4.46,
+     17.14,
+     29.82,
+     42.5
+    ]
+   },
+   {
+    "fold": "normal_20260110_210242|accident_20260110_210546",
+    "seed": 2,
+    "name": "normal_20260110_210242",
+    "label": "normal",
+    "duration_s": 47.24,
+    "alarms": [
+     30.36,
+     47.04
+    ]
+   },
+   {
+    "fold": "normal_20260110_210242|accident_20260110_210546",
+    "seed": 2,
+    "name": "accident_20260110_210546",
+    "label": "accident",
+    "duration_s": 48.8,
+    "alarms": [
+     4.66,
+     17.34,
+     30.02,
+     42.7
+    ]
+   },
+   {
+    "fold": "normal_20260110_210458|accident_20260110_210132",
+    "seed": 0,
+    "name": "normal_20260110_210458",
+    "label": "normal",
+    "duration_s": 41.4,
+    "alarms": [
+     39.16
+    ]
+   },
+   {
+    "fold": "normal_20260110_210458|accident_20260110_210132",
+    "seed": 0,
+    "name": "accident_20260110_210132",
+    "label": "accident",
+    "duration_s": 46.92,
+    "alarms": [
+     3.96,
+     16.64,
+     29.32,
+     42.0
+    ]
+   },
+   {
+    "fold": "normal_20260110_210458|accident_20260110_210132",
+    "seed": 1,
+    "name": "normal_20260110_210458",
+    "label": "normal",
+    "duration_s": 41.4,
+    "alarms": [
+     39.76
+    ]
+   },
+   {
+    "fold": "normal_20260110_210458|accident_20260110_210132",
+    "seed": 1,
+    "name": "accident_20260110_210132",
+    "label": "accident",
+    "duration_s": 46.92,
+    "alarms": [
+     4.16,
+     16.84,
+     33.12,
+     45.8
+    ]
+   },
+   {
+    "fold": "normal_20260110_210458|accident_20260110_210132",
+    "seed": 2,
+    "name": "normal_20260110_210458",
+    "label": "normal",
+    "duration_s": 41.4,
+    "alarms": [
+     39.46
+    ]
+   },
+   {
+    "fold": "normal_20260110_210458|accident_20260110_210132",
+    "seed": 2,
+    "name": "accident_20260110_210132",
+    "label": "accident",
+    "duration_s": 46.92,
+    "alarms": [
+     4.06,
+     16.74,
+     29.42,
+     42.1
+    ]
+   },
+   {
+    "fold": "normal_20260110_210458|accident_20260110_210357",
+    "seed": 0,
+    "name": "normal_20260110_210458",
+    "label": "normal",
+    "duration_s": 41.4,
+    "alarms": [
+     39.36
+    ]
+   },
+   {
+    "fold": "normal_20260110_210458|accident_20260110_210357",
+    "seed": 0,
+    "name": "accident_20260110_210357",
+    "label": "accident",
+    "duration_s": 66.1,
+    "alarms": [
+     5.06,
+     18.44,
+     31.12,
+     43.8,
+     56.48
+    ]
+   },
+   {
     "fold": "normal_20260110_210458|accident_20260110_210357",
     "seed": 1,
     "name": "normal_20260110_210458",
@@ -868,11 +868,11 @@
     "label": "accident",
     "duration_s": 66.1,
     "alarms": [
-     4.68,
-     18.38,
-     30.98,
-     43.58,
-     56.18
+     4.56,
+     18.34,
+     31.02,
+     43.7,
+     56.38
     ]
    },
    {
@@ -882,8 +882,8 @@
     "label": "normal",
     "duration_s": 41.4,
     "alarms": [
-     21.98,
-     39.88
+     21.66,
+     39.74
     ]
    },
    {
@@ -893,11 +893,11 @@
     "label": "accident",
     "duration_s": 66.1,
     "alarms": [
-     4.78,
-     18.38,
-     30.98,
-     43.58,
-     56.18
+     4.76,
+     18.34,
+     31.02,
+     43.7,
+     56.38
     ]
    },
    {
@@ -907,7 +907,7 @@
     "label": "normal",
     "duration_s": 41.4,
     "alarms": [
-     39.48
+     39.46
     ]
    },
    {
@@ -917,10 +917,10 @@
     "label": "accident",
     "duration_s": 48.8,
     "alarms": [
-     4.48,
-     17.08,
-     29.68,
-     42.28
+     4.56,
+     17.24,
+     29.92,
+     42.6
     ]
    },
    {
@@ -930,7 +930,7 @@
     "label": "normal",
     "duration_s": 41.4,
     "alarms": [
-     39.58
+     39.56
     ]
    },
    {
@@ -940,10 +940,10 @@
     "label": "accident",
     "duration_s": 48.8,
     "alarms": [
-     4.38,
-     16.98,
-     29.58,
-     42.18
+     4.46,
+     17.14,
+     29.82,
+     42.5
     ]
    },
    {
@@ -953,7 +953,7 @@
     "label": "normal",
     "duration_s": 41.4,
     "alarms": [
-     39.48
+     39.46
     ]
    },
    {
@@ -963,10 +963,10 @@
     "label": "accident",
     "duration_s": 48.8,
     "alarms": [
-     4.48,
-     17.08,
-     29.68,
-     42.28
+     4.56,
+     17.24,
+     29.92,
+     42.6
     ]
    }
   ],
@@ -976,7 +976,7 @@
    "false_alarms_per_min": 0.98,
    "normal_recordings_with_alarm": "15/27",
    "accident_recordings_detected": "27/27",
-   "median_time_to_first_alarm_s": 4.48
+   "median_time_to_first_alarm_s": 4.46
   },
   "note": "each held-out recording is replayed once per (fold, seed): every recording appears in 3 folds x 3 seeds = 9 replays"
  },
@@ -1084,10 +1084,10 @@
     "duration_s": 46.92,
     "window_correct": 0.9111111111111111,
     "alarms": [
-     4.18,
-     16.78,
-     29.38,
-     41.98
+     4.16,
+     16.84,
+     29.52,
+     42.2
     ]
    },
    {
@@ -1096,11 +1096,11 @@
     "duration_s": 66.1,
     "window_correct": 0.8923076923076924,
     "alarms": [
-     4.28,
-     18.18,
-     30.78,
-     43.38,
-     55.98
+     4.36,
+     18.14,
+     30.82,
+     43.5,
+     56.18
     ]
    },
    {
@@ -1109,10 +1109,10 @@
     "duration_s": 48.8,
     "window_correct": 0.8936170212765957,
     "alarms": [
-     4.38,
-     16.98,
-     29.58,
-     42.18
+     4.46,
+     17.14,
+     29.82,
+     42.5
     ]
    }
   ],
@@ -1122,7 +1122,7 @@
    "false_alarms_per_min": 0.0,
    "normal_recordings_with_alarm": "0/3",
    "accident_recordings_detected": "3/3",
-   "median_time_to_first_alarm_s": 4.28
+   "median_time_to_first_alarm_s": 4.36
   },
   "input_shape": [
    1,
