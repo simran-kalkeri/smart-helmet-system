@@ -3,182 +3,150 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Smart Helmet: crash detection on an ESP32</title>
-<meta name="description" content="An ESP32 helmet that detects a crash with a 16 KB neural network, gives the rider 10 seconds to cancel, then sends an alert with GPS. Replay the real sensor recordings in your browser.">
-<link rel="icon" href="assets/favicon.svg?v=1" type="image/svg+xml">
+<title>Smart Helmet: it feels the crash, you get ten seconds</title>
+<meta name="description" content="A motorbike helmet that spots a hard hit with a 16 KB neural network, gives the rider ten seconds to cancel, then sends an alert with their location. Shake it in your browser.">
+<link rel="icon" href="assets/favicon.svg?v=5" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/style.css?v=1">
+<link href="https://fonts.googleapis.com/css2?family=Anybody:ital,wdth,wght@0,50..150,400..900;1,50..150,400..900&family=Onest:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css?v=5">
 <script>
   (function () {
-    var t = localStorage.getItem("helmet-theme");
+    var t = null;
+    try { t = localStorage.getItem("helmet-theme"); } catch (e) {}
     if (!t) t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
     document.documentElement.dataset.theme = t;
   })();
 </script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header class="top">
-  <a class="brand" href="#main" aria-label="Smart Helmet, back to top">
-    <svg viewBox="0 0 32 32" aria-hidden="true"><use href="#helmet"/></svg>
-    <span>Smart Helmet</span>
-  </a>
-  <nav aria-label="Sections">
-    <a href="#replay">Replay</a>
-    <a href="#flow">How an alert travels</a>
-    <a href="#results">Results</a>
-    <a href="#limits">Limits</a>
-    <a href="https://github.com/simran-kalkeri/smart-helmet-system">GitHub</a>
-  </nav>
-  <button class="theme" type="button" aria-label="Switch to dark theme" data-theme-toggle>
-    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5"/><path d="M12 1v3M12 20v3M1 12h3M20 12h3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg>
-  </button>
-</header>
-
-<svg width="0" height="0" style="position:absolute" aria-hidden="true">
-  <symbol id="helmet" viewBox="0 0 32 32">
-    <path d="M4 20c0-8 5.4-14 13-14 6.6 0 11 4.6 11 11v3h-9.5c-1.4 0-2.5 1.1-2.5 2.5V26H7a3 3 0 0 1-3-3z" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/>
-    <path d="M16.5 13h11" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
-    <circle cx="9.5" cy="17" r="2.2" fill="#C8102E"/>
-  </symbol>
-</svg>
 
 <main id="main">
-  <section class="hero" id="replay" aria-labelledby="hero-title">
-    <h1 id="hero-title">A helmet that notices a crash, then gives the rider ten seconds to say they are fine.</h1>
-    <p class="lede">An ESP32 in the helmet reads a motion sensor 50 times a second and runs a 16 KB neural network on it. Below, a real recording from that sensor plays through the same network and the same alarm rule as the firmware, here in your browser.</p>
+  <section class="hero" aria-labelledby="title">
+    <header class="top">
+      <a class="brand" href="#main">Smart Helmet</a>
+      <nav aria-label="Links">
+        <a href="#route">How it works</a>
+        <a href="#results">Results</a>
+        <a href="https://github.com/simran-kalkeri/smart-helmet-system">GitHub</a>
+      </nav>
+      <button class="lamp" type="button" id="theme" aria-label="Switch to night"><i></i></button>
+    </header>
 
-    <div class="recorder" data-recorder>
-      <div class="controls">
-        <label class="pick">
-          <span>Recording</span>
-          <select data-recording aria-label="Recording to replay"></select>
-        </label>
-        <div class="buttons">
-          <button type="button" class="btn" data-play aria-pressed="false">Play</button>
-          <div class="speed" role="group" aria-label="Playback speed">
-            <button type="button" data-speed="1" aria-pressed="true">1×</button>
-            <button type="button" data-speed="4" aria-pressed="false">4×</button>
-            <button type="button" data-speed="10" aria-pressed="false">10×</button>
-          </div>
-          <button type="button" class="btn cancel" data-cancel disabled>Press the helmet button</button>
-        </div>
+    <div class="tape" aria-hidden="true"></div>
+
+    <div class="say">
+      <h1 id="title">It feels the crash. <span>You get ten seconds.</span></h1>
+      <p>A motorbike helmet that notices a hard hit by itself. If you don't press its button in time, it emails someone you trust, with your location.</p>
+      <div class="modes" role="group" aria-label="What happens to the helmet">
+        <button type="button" data-mode="hard" aria-pressed="true">Hit it</button>
+        <button type="button" data-mode="soft" aria-pressed="false">Handle it gently</button>
+        <button type="button" data-mode="live" aria-pressed="false">Shake it yourself</button>
       </div>
-
-      <div class="state" data-state aria-live="polite">
-        <span class="lamp" aria-hidden="true"></span>
-        <span data-state-text>Monitoring</span>
-        <span class="clock" data-clock>0.0 s</span>
-      </div>
-
-      <div class="paper">
-        <canvas data-chart role="img" aria-label="Strip chart of acceleration, rotation and crash probability for the selected recording"></canvas>
-      </div>
-      <div class="legend" aria-hidden="true">
-        <span><i class="sw acc"></i>Acceleration, g (sensor clips at 4 g per axis)</span>
-        <span><i class="sw gyr"></i>Rotation, °/s</span>
-        <span><i class="sw prob"></i>Crash probability (alarm needs 0.80 twice in a row)</span>
-        <span><i class="sw pend"></i>Cancel window</span>
-      </div>
-
-      <div class="log" aria-labelledby="log-title">
-        <h2 id="log-title">Messages the helmet publishes</h2>
-        <ol data-log><li class="empty">No messages yet.</li></ol>
-      </div>
-    </div>
-    <p class="note">The shipped model was trained on these six recordings, so this shows how the helmet behaves, not how accurate it is. The held-out results are further down. Source: <a href="https://github.com/simran-kalkeri/smart-helmet-system/tree/main/ml-data/collected_data"><code>ml-data/collected_data/</code></a>, <code>ml-data/accident_model_tflm.tflite</code>, <code>SmartHelmet/config.h</code>.</p>
-  </section>
-
-  <section id="flow" aria-labelledby="flow-title">
-    <h2 id="flow-title">How an alert travels</h2>
-    <ol class="flow">
-      <li>
-        <h3>The helmet decides</h3>
-        <p>Every 100 ms the ESP32 runs the network on the last two seconds of motion. One run takes <strong data-k="inference">79 ms</strong>. It reports a crash only when the probability is at least 0.80 twice in a row and the window holds a jump of at least 1.5 g.</p>
-      </li>
-      <li>
-        <h3>The rider gets ten seconds</h3>
-        <p>The LED lights and <code>ACCIDENT_PENDING</code> goes out over MQTT. Pressing the helmet button sends <code>CRASH_CANCELLED</code>, which is logged as a false alarm, not hidden.</p>
-      </li>
-      <li>
-        <h3>The phone adds a location</h3>
-        <p>The rider's phone hears the pending event and publishes its GPS position. The server keeps it for that helmet.</p>
-      </li>
-      <li>
-        <h3>The server confirms and emails</h3>
-        <p>With no button press, <code>CRASH_CONFIRMED</code> arrives. The server merges the helmet's readings with the phone's location, logs a high-severity event and emails the emergency contact.</p>
-      </li>
-      <li>
-        <h3>The dashboard shows it</h3>
-        <p>From the helmet's message to the dashboard took a median <strong data-k="lat1">223 ms</strong>, and a confirmed crash was in the log after <strong data-k="lat2">211 ms</strong>, over the public broker.</p>
-      </li>
-    </ol>
-    <p class="note">Sources: <code>results/latency.json</code> (30 runs of <code>tools/measure_latency.js</code>; it does not include the ESP32's own WiFi hop or sending the email) and <code>results/inference.json</code>.</p>
-  </section>
-
-  <section id="results" aria-labelledby="results-title">
-    <h2 id="results-title">Results</h2>
-    <p class="intro">Six recordings from one evening: three of normal handling and three of hitting and shaking the helmet, about five minutes at 50 Hz. To get honest numbers, each test holds out a whole recording of each kind, trains the notebook's model on the other four, and repeats with three seeds.</p>
-
-    <div class="grid2">
-      <figure class="fig">
-        <figcaption>
-          <h3>False alarms during normal handling</h3>
-          <p>Held-out recordings, replayed through each detector's full alarm rule</p>
-        </figcaption>
-        <div class="bars" data-bars></div>
-        <p class="src">Source: <code>results/evaluation.json</code> (<code>replay_grouped</code>, <code>replay_threshold</code>)</p>
-      </figure>
-
-      <figure class="fig">
-        <figcaption>
-          <h3>Accuracy on recordings the model never saw</h3>
-          <p>Two-second windows, 9 held-out pairs × 3 seeds</p>
-        </figcaption>
-        <table class="nums">
-          <tbody data-acc></tbody>
-        </table>
-        <p class="src">Source: <code>results/evaluation.json</code> (<code>grouped</code>, <code>notebook</code>)</p>
-      </figure>
+      <p class="which" id="which"></p>
     </div>
 
-    <figure class="fig wide">
-      <figcaption>
-        <h3>Alert latency over the public MQTT broker</h3>
-        <p>30 simulated helmet events; the bar runs from the fastest to the slowest, the dot is the median, the tick is the 90th percentile</p>
-      </figcaption>
-      <div class="ranges" data-ranges></div>
-      <p class="src">Source: <code>results/latency.json</code></p>
-    </figure>
+    <div class="stage" id="stage" role="img" aria-label="A motorbike helmet that moves with the recording. Its visor shows a face, or the countdown."></div>
+
+    <div class="answer" id="answer" data-s="monitor">
+      <strong id="state" aria-live="polite">Riding along</strong>
+      <button type="button" id="fine" disabled>I'm fine</button>
+    </div>
+
+    <div class="bumps">
+      <canvas id="bumps" role="img" aria-label="Road whose bumps are the helmet's measured acceleration"></canvas>
+      <svg id="rider" viewBox="0 0 150 120" aria-hidden="true">
+        <g fill="none" stroke="var(--tyre)" stroke-width="9"><circle cx="30" cy="92" r="20"/><circle cx="118" cy="92" r="20"/></g>
+        <g fill="var(--steel)"><circle cx="30" cy="92" r="7"/><circle cx="118" cy="92" r="7"/></g>
+        <path d="M30 92 58 72 88 88 60 94Z" fill="var(--steel)"/>
+        <path d="M118 92 101 50" stroke="var(--steel)" stroke-width="6" stroke-linecap="round"/>
+        <path d="M14 62c14-4 24-2 34 2l18-10c12-7 30-8 40 2l6 12c-8 2-14 6-18 14l-8 8H62L46 74c-10-2-20-4-32-12Z" fill="var(--orange)"/>
+        <path d="M96 48l12-6" stroke="var(--tyre)" stroke-width="6" stroke-linecap="round"/>
+        <path d="M48 64c-2-18 8-34 24-38l14 10 16 12" fill="none" stroke="var(--suit)" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M52 62c10-3 20-1 24 6l-4 18" fill="none" stroke="var(--suit)" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M57 46l17-15" stroke="var(--glow)" stroke-width="5"/>
+        <path d="M66 14c2-11 13-16 23-12 9 3 12 11 11 19l-7 6H76c-7-2-11-7-10-13Z" fill="#fff"/>
+        <path d="M84 10l15 2 1 8-14 0c-4-2-4-8-2-10Z" fill="var(--tyre)"/>
+        <path d="M110 60l11 4-5 8Z" fill="var(--glow)"/>
+      </svg>
+      <p class="key" id="key">Every bump is the helmet's own motion sensor</p>
+    </div>
   </section>
 
-  <section id="limits" aria-labelledby="limits-title">
-    <h2 id="limits-title">Limits</h2>
-    <ul class="limits">
-      <li><strong>These are not real crashes.</strong> The “accident” recordings are about a minute each of hitting and shaking the helmet by hand, and the sensor clips at its ±4 g limit for 25 to 39% of those samples. Normal recordings are handling, not riding.</li>
-      <li><strong>Small data.</strong> Six recordings, one person, one evening. Treat the numbers as a lab benchmark.</li>
-      <li><strong>One false alarm a minute is too many for a real ride.</strong> The cancel window catches them, but the next step is recording real rides and single drops.</li>
-      <li><strong>79 ms per inference holds up sampling.</strong> After each run the next readings come late, so a “two second” window covers about three seconds on the helmet. Running inference on the ESP32's second core would fix that.</li>
-    </ul>
-  </section>
+  <div class="trip" id="trip">
+    <svg class="road" id="road" aria-hidden="true"></svg>
+
+    <section class="route" id="route" aria-labelledby="route-title">
+      <i class="rd" style="--x:50;--y:0;--mx:88;--my:0"></i>
+      <i class="rd" style="--x:68;--y:12;--mx:90;--my:10"></i>
+      <h2 id="route-title">From your head to their inbox</h2>
+      <ol>
+        <li class="stop"><i class="rd" style="--x:62;--y:50;--mx:90;--my:50"></i>
+          <div><h3>The helmet decides</h3>
+          <p>Ten times a second, a tiny network looks at the last two seconds of movement. It has to be sure twice in a row, and feel a real jolt.</p></div></li>
+        <li class="stop right"><i class="rd" style="--x:36;--y:50;--mx:88;--my:50"></i>
+          <div><h3>You get ten seconds</h3>
+          <p>A light comes on. Press the button and it's logged as a false alarm. Stay silent and the helmet calls it a crash.</p></div></li>
+        <li class="stop"><i class="rd" style="--x:63;--y:50;--mx:91;--my:50"></i>
+          <div><h3>Your phone adds where</h3>
+          <p>The helmet has no GPS. The app on your phone hears the alarm and sends your position.</p></div></li>
+        <li class="stop right"><i class="rd" style="--x:37;--y:50;--mx:88;--my:50"></i>
+          <div><h3>Your contact gets an email</h3>
+          <p>The server puts both together: how hard the hit was, and a map link to where you are.</p></div></li>
+      </ol>
+      <div class="fast"><i class="rd" style="--x:70;--y:50;--mx:90;--my:60"></i>
+        <p class="big"><b id="ms">223</b> ms</p>
+        <p>from the helmet's message to the live dashboard. That's the middle of 30 test runs; the slowest took <span id="slow">403</span> ms.</p>
+        <button type="button" id="send">Send one at real speed</button>
+        <div class="wire" id="wire" aria-hidden="true"><i></i></div>
+      </div>
+    </section>
+
+    <section class="results" id="results" aria-labelledby="results-title">
+      <i class="rd" style="--x:50;--y:0;--mx:88;--my:0"></i>
+      <i class="rd" style="--x:54;--y:26;--mx:92;--my:20"></i>
+      <i class="rd" style="--x:49;--y:70;--mx:90;--my:70"></i>
+      <div class="false">
+        <h2 id="results-title">Fewer false alarms</h2>
+        <p>One triangle is one false alarm for every minute of ordinary handling. Both still caught every recording of hard hits.</p>
+        <dl>
+          <div><dt>Simple rule: "was it a big hit?"</dt><dd><span class="tris" id="tri-rule"></span><b id="n-rule"></b></dd></div>
+          <div><dt>The helmet's network</dt><dd><span class="tris" id="tri-net"></span><b id="n-net"></b></dd></div>
+        </dl>
+      </div>
+      <div class="dial">
+        <svg viewBox="0 0 400 320" role="img" aria-labelledby="dial-title"><title id="dial-title">Dial showing 86.5 percent, with results ranging from 79 to 93 percent</title><g id="dial"></g></svg>
+        <p>right on recordings it had never seen. The hard hits are us hitting and shaking the helmet by hand, not real crashes.</p>
+      </div>
+      <i class="rd" style="--x:50;--y:100;--mx:88;--my:100"></i>
+    </section>
+  </div>
 
   <section class="run" aria-labelledby="run-title">
-    <h2 id="run-title">Run it yourself</h2>
-    <pre><code>cd ml-data &amp;&amp; pip install -r requirements.txt
-python evaluate.py                   # held-out folds and alarm replay
-cd .. &amp;&amp; node tools/measure_latency.js 30
-python tools/build_site_data.py      # rebuilds this page's data</code></pre>
+    <div class="flag" aria-hidden="true"></div>
+    <div class="in">
+      <div>
+        <h2 id="run-title">Take it for a ride</h2>
+        <p>Helmet firmware, server, dashboard, phone app and the recordings are all in the repo.</p>
+        <a class="go" href="https://github.com/simran-kalkeri/smart-helmet-system">Open the code</a>
+      </div>
+      <div class="plate">
+        <h3>Repeat our tests</h3>
+        <pre id="cmd">cd ml-data
+pip install -r requirements.txt
+python evaluate.py
+cd ..
+node tools/measure_latency.js 30</pre>
+        <button type="button" id="copy">Copy</button>
+      </div>
+    </div>
+    <footer><p>By <a href="https://github.com/simran-kalkeri">Simran Kalkeri</a>. The network and alarm rule on this page are the same ones the helmet runs.</p></footer>
   </section>
 </main>
 
-<footer>
-  <p>ESP32 + MPU6050 firmware with TensorFlow Lite Micro, a Node.js server, a Next.js dashboard and an Expo app. <a href="https://github.com/simran-kalkeri/smart-helmet-system">Source on GitHub</a>.</p>
-</footer>
-
-<div class="tip" role="tooltip" data-tip hidden></div>
 <script src="assets/data.js?v=1"></script>
-<script src="assets/app.js?v=1"></script>
+<script type="module" src="assets/app.js?v=5"></script>
 </body>
 </html>
